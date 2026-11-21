@@ -40,6 +40,7 @@ struct AddLinkPresentation<Sheet: View>: ViewModifier {
                     .environment(settings)
                     .environment(highlights)
                     .environment(sites)
+                    .modifier(CoverGround(settings: settings))
             }
         } else {
             content.sheet(isPresented: $isPresented) {
@@ -79,6 +80,30 @@ struct AmberFullScreenPresentation<Sheet: View>: ViewModifier {
                 .environment(settings)
                 .environment(highlights)
                 .environment(sites)
+                .modifier(CoverGround(settings: settings))
+        }
+    }
+}
+
+/// What a full-screen cover's own container shows: the glow, rather than the system's
+/// white.
+///
+/// The panel paints its own ground, but as the cover slides away the panel sits a
+/// couple of points below the top of its container, and whatever the container is shows
+/// through as a hairline riding the top edge down the glass. Dressed in the panel's
+/// surface, the container is the same amber there and the seam has nothing to show.
+///
+/// Handed the settings rather than finding them above it: the background is hosted
+/// apart from the panel, and on Mac, running the iPad build, the cover's environment
+/// isn't the window's — see `AmberItemPresentation.dressed`.
+struct CoverGround: ViewModifier {
+    let settings: DisplaySettings
+
+    func body(content: Content) -> some View {
+        content.presentationBackground {
+            GlowSurface(level: 0.9)
+                .environment(settings)
+                .environment(\.amber, settings.palette)
         }
     }
 }
@@ -113,6 +138,7 @@ struct AmberItemPresentation<Item: Identifiable, Sheet: View>: ViewModifier {
                 dressed(sheet(value))
                     .background(GlowSurface(level: 0.9))
                     .statusBarHidden(true)
+                    .modifier(CoverGround(settings: settings))
             }
         } else {
             content.sheet(item: $item) { value in
