@@ -32,7 +32,7 @@ struct WhatsNew: Identifiable {
         WhatsNew(version: "1.3", items: [
             Item(symbol: "accessibility",
                  title: String(localized: "VoiceOver throughout"),
-                 body: String(localized: "Every button, list and panel speaks, and so does the amber keyboard, with each key's accents in the rotor. In the reader the bar stays up, and swiping up or down on Position turns a page.")),
+                 body: String(localized: "Every button, list and panel speaks, and so does the amber keyboard, with each key's accents in the rotor. In the reader the bar stays up, swiping up or down on Position turns a page, and a double-tap on a paragraph highlights it.")),
             Item(symbol: "textformat.size",
                  title: String(localized: "Larger Text"),
                  body: String(localized: "Menus, lists and panels grow with the text size you choose in Settings. The page keeps its own size, set in the display settings, which now goes past twice as large.")),

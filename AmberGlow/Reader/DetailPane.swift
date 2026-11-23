@@ -70,6 +70,8 @@ struct DetailPane: View {
     @State private var panel: ReaderPanel?
     /// The mark whose card is open — just made, or just tapped.
     @State private var openMark: Highlight?
+    /// A paragraph double-tapped with VoiceOver, whose actions are up — see `paragraphMenu`.
+    @State private var paragraph: String?
     /// Whether there is a model on this device to ask. Read when a selection appears
     /// rather than while the callout is being laid out — the answer can change while the
     /// app is open, but not between one frame and the next.
@@ -135,7 +137,10 @@ struct DetailPane: View {
             }
         }
         // An article opens to the page alone; a tap brings the bar.
-        .onAppear { if article != nil && !voiceOver { chromeVisible = false } }
+        .onAppear {
+            if article != nil && !voiceOver { chromeVisible = false }
+            if article != nil { offerParagraphHint() }
+        }
         .onChange(of: voiceOver) { _, on in
             if on { withAnimation(.easeOut(duration: 0.2)) { chromeVisible = true } }
         }
@@ -153,10 +158,12 @@ struct DetailPane: View {
         .onChange(of: article?.id) { _, id in
             if id == nil { loadedBody = nil; putDown() } else { sitting = ReadingSitting() }
             if id != nil && !voiceOver { chromeVisible = false }
+            if id != nil { offerParagraphHint() }
         }
         .onChange(of: showLibrary) { _, open in
             if open { putDown() } else { ReviewPrompter.shared.cancelPendingRequest() }
         }
+        .overlay { paragraphMenu }
         .overlay { markCard }
         .modifier(PageCover(isPresented: $showHighlights) {
             if let article {
@@ -254,6 +261,59 @@ struct DetailPane: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .transition(.move(edge: .bottom).combined(with: .opacity))
         }
+    }
+
+    /// What can be done with a paragraph, for a reader using VoiceOver.
+    ///
+    /// Words in a page like this cannot be selected with VoiceOver, so a selection's
+    /// callout is never reached. A double-tap on a paragraph brings this instead: the
+    /// same things, done to the whole paragraph. Keeping it goes the way a hand selection
+    /// does — the page marks it and the card opens for a note.
+    @ViewBuilder
+    private var paragraphMenu: some View {
+        if let text = paragraph, let article {
+            ZStack {
+                AmberScrim { closeParagraph() }
+                AmberMenu(items: paragraphActions(text, in: article)) { closeParagraph() }
+                    .fixedSize()
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private func paragraphActions(_ text: String, in article: SavedArticle) -> [AmberMenuItem] {
+        var items = [AmberMenuItem(title: String(localized: "Highlight paragraph"), symbol: "highlighter") {
+            bridge.runJavaScript("window.__agVO && window.__agVO.highlightParagraph();")
+        }]
+        if AppleIntelligence.isAvailable {
+            items.append(AmberMenuItem(title: String(localized: "Ask AI"), symbol: "sparkles") {
+                panel = .ask(passage: text, title: article.displayTitle)
+            })
+        }
+        items.append(AmberMenuItem(title: String(localized: "Copy paragraph"), symbol: "doc.on.doc") {
+            UIPasteboard.general.string = text
+            Speech.announce(String(localized: "Copied"))
+        })
+        return items
+    }
+
+    /// The first few articles opened with VoiceOver say how to keep a passage, since
+    /// nothing on the page can say it.
+    private func offerParagraphHint() {
+        guard voiceOver else { return }
+        let key = "a11y.paragraphHints"
+        let given = UserDefaults.standard.integer(forKey: key)
+        guard given < 3 else { return }
+        UserDefaults.standard.set(given + 1, forKey: key)
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            Speech.announce(String(localized: "Double-tap a paragraph to highlight, copy or ask about it."))
+        }
+    }
+
+    private func closeParagraph() {
+        withAnimation(.easeOut(duration: 0.16)) { paragraph = nil }
     }
 
     private func closeMark() {
@@ -736,6 +796,11 @@ struct DetailPane: View {
                 onProgress: { p in noteProgress(p, in: article) },
                 onOpenLink: onOpenLink,
                 onTap: toggleChrome,
+                onParagraph: { text in
+                    guard voiceOver, selection == nil else { return }
+                    withAnimation(.easeOut(duration: 0.16)) { paragraph = text }
+                    Speech.screenChanged()
+                },
                 onSelection: noteSelection,
                 onPages: { report in
                     page = report.page

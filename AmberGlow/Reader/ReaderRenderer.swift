@@ -777,6 +777,39 @@ struct ReaderRenderer {
           }
           post("tap", 1);
         }, { passive: true });
+
+        // The paragraph a tap landed in. With VoiceOver, a double-tap on a paragraph is
+        // the way to act on it — there is no selecting by hand in a page like this one —
+        // so the app is told which paragraph it was and what it says, and offers what
+        // a selection would. Kept so that `highlightParagraph` can mark the same one.
+        var tappedBlock = null;
+        document.addEventListener("click", function (e) {
+          var t = e.target;
+          if (!t || !t.closest || t.closest("a, mark.ag-hl")) return;
+          var sel = window.getSelection ? String(window.getSelection()) : "";
+          if (sel.length) return;
+          var article = document.querySelector("article") || document.body;
+          var block = t.closest("p, li, blockquote, h1, h2, h3, h4, h5, h6, figcaption, pre, dd, dt, td");
+          if (!block || !article.contains(block)) return;
+          var text = (block.innerText || "").trim();
+          if (!text) return;
+          tappedBlock = block;
+          post("paragraph", text);
+        });
+        // Marks the paragraph last tapped, the way a hand selection over it would be:
+        // selected, captured by the highlighter, let go.
+        window.__agVO = {
+          highlightParagraph: function () {
+            if (!tappedBlock || !window.__agHL) return;
+            var range = document.createRange();
+            range.selectNodeContents(tappedBlock);
+            var sel = window.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(range);
+            window.__agHL.capture();
+            sel.removeAllRanges();
+          }
+        };
         </script>
         </body>
         </html>

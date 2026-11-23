@@ -797,6 +797,16 @@
         }
       }
     },
+    "Copy paragraph": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拷貝段落"
+          }
+        }
+      }
+    },
     "Couldn't find an article on that page.": {
       "localizations": {
         "zh-Hant": {
@@ -947,6 +957,16 @@
         }
       }
     },
+    "Double-tap a paragraph to highlight, copy or ask about it.": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "點兩下段落即可劃重點、拷貝或詢問相關問題。"
+          }
+        }
+      }
+    },
     "Each article is a Markdown note with its pictures and highlights beside it, so the library opens as an Obsidian vault.": {
       "localizations": {
         "zh-Hant": {
@@ -987,12 +1007,12 @@
         }
       }
     },
-    "Every button, list and panel speaks, and so does the amber keyboard, with each key's accents in the rotor. In the reader the bar stays up, and swiping up or down on Position turns a page.": {
+    "Every button, list and panel speaks, and so does the amber keyboard, with each key's accents in the rotor. In the reader the bar stays up, swiping up or down on Position turns a page, and a double-tap on a paragraph highlights it.": {
       "localizations": {
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "每個按鈕、列表和面板都會朗讀，琥珀色鍵盤也一樣，每個按鍵的重音字母都在轉輪中。閱讀時工具列會保持顯示，在「位置」上向上或向下滑動即可翻頁。"
+            "value": "每個按鈕、列表和面板都會朗讀，琥珀色鍵盤也一樣，每個按鍵的重音字母都在轉輪中。閱讀時工具列會保持顯示，在「位置」上向上或向下滑動即可翻頁，點兩下段落即可為它劃重點。"
           }
         }
       }
@@ -1133,6 +1153,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "劃重點"
+          }
+        }
+      }
+    },
+    "Highlight paragraph": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "為段落劃重點"
           }
         }
       }
