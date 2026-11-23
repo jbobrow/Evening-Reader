@@ -10,6 +10,9 @@ struct DetailPane: View {
     @Environment(\.controlsTrailing) private var controlsTrailing
     @Environment(\.controlsRailed) private var controlsRailed
     @Environment(\.cameraStrip) private var cameraStrip
+    /// With VoiceOver the bar stays up: a tap on the page is VoiceOver's to have, and
+    /// the bar is how a reader without sight finds their way back off the page.
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
     let article: SavedArticle?
     @Binding var showLibrary: Bool
@@ -110,6 +113,8 @@ struct DetailPane: View {
                         Hairline()
                     }
                     .background { HeightReader(height: $barHeight) }
+                    // Read first: what is open, and the way back off it.
+                    .accessibilitySortPriority(2)
                     .transition(.move(edge: .top).combined(with: .opacity))
                 }
             } else {
@@ -130,7 +135,10 @@ struct DetailPane: View {
             }
         }
         // An article opens to the page alone; a tap brings the bar.
-        .onAppear { if article != nil { chromeVisible = false } }
+        .onAppear { if article != nil && !voiceOver { chromeVisible = false } }
+        .onChange(of: voiceOver) { _, on in
+            if on { withAnimation(.easeOut(duration: 0.2)) { chromeVisible = true } }
+        }
         .preference(key: PageHasSelection.self, value: selection != nil || gripping)
         // Folded shut, the buttons stand in the camera band beside the page, the way
         // to the drawer first — see `CameraStrip`.
@@ -144,7 +152,7 @@ struct DetailPane: View {
         // Another article taking its place is a new one starting, not a pause.
         .onChange(of: article?.id) { _, id in
             if id == nil { loadedBody = nil; putDown() } else { sitting = ReadingSitting() }
-            if id != nil { chromeVisible = false }
+            if id != nil && !voiceOver { chromeVisible = false }
         }
         .onChange(of: showLibrary) { _, open in
             if open { putDown() } else { ReviewPrompter.shared.cancelPendingRequest() }
@@ -237,6 +245,7 @@ struct DetailPane: View {
                 onRemove: {
                     highlights.remove(mark.id, from: article)
                     closeMark()
+                    Speech.announce(String(localized: "Highlight removed"))
                 },
                 onClose: closeMark,
                 onNote: { note in highlights.setNote(note, on: mark.id, in: article) }
@@ -361,6 +370,7 @@ struct DetailPane: View {
     /// closing the card without typing leaves a plain one.
     private func keep(_ mark: Highlight, in article: SavedArticle) {
         highlights.add(mark, to: article)
+        Speech.announce(String(localized: "Highlighted"))
         withAnimation(.drawer) { openMark = mark }
     }
 
@@ -382,6 +392,7 @@ struct DetailPane: View {
     }
 
     private func toggleChrome() {
+        guard !voiceOver else { return }
         withAnimation(.easeOut(duration: 0.2)) { chromeVisible.toggle() }
     }
 
@@ -444,7 +455,8 @@ struct DetailPane: View {
     /// — or last, with the rest, on glass held in one hand (`controlsTrailing`), where
     /// it points at the drawer rather than back along the way to it.
     private var drawerButton: some View {
-        AmberIconButton(symbol: controlsTrailing || controlsRailed ? "sidebar.left" : drawerSymbol) {
+        AmberIconButton(symbol: controlsTrailing || controlsRailed ? "sidebar.left" : drawerSymbol,
+                        label: String(localized: "Library")) {
             withAnimation(.drawer) { showLibrary = true }
         }
     }
@@ -456,16 +468,22 @@ struct DetailPane: View {
 
                 VStack(alignment: .leading, spacing: 1) {
                     Text(article.displayTitle)
-                        .font(.system(size: 13, weight: .semibold, design: .serif))
+                        .scaledFont(size: 13, weight: .semibold, design: .serif)
                         .lineLimit(1)
                         .foregroundStyle(amber.ink)
                     Text(article.sourceLabel)
-                        .font(.system(size: 10, weight: .medium))
+                        .scaledFont(size: 10, weight: .medium)
                         .tracking(0.5)
                         .lineLimit(1)
                         .foregroundStyle(amber.inkFaint)
                 }
                 .padding(.leading, controlsTrailing || controlsRailed ? 4 : 6)
+                // The title, where it is from, and how far in — the hairline under the
+                // bar, said rather than drawn.
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(article.displayTitle)
+                .accessibilityValue(Text("\(article.sourceLabel), \(Int((liveProgress * 100).rounded()))% read"))
+                .accessibilityAddTraits(.isHeader)
 
                 Spacer(minLength: 12)
 
@@ -489,6 +507,7 @@ struct DetailPane: View {
                     .animation(.linear(duration: 0.12), value: liveProgress)
             }
             .frame(height: 2)
+            .accessibilityHidden(true)
         }
     }
 
@@ -500,7 +519,9 @@ struct DetailPane: View {
         // there is something to keep: an always-present button that opens an
         // empty list is a button that says nothing about the page you are on.
         if highlights.count(for: article) > 0 {
-            AmberIconButton(symbol: "highlighter") { showHighlights = true }
+            AmberIconButton(symbol: "highlighter", label: String(localized: "Highlights in this article")) {
+                showHighlights = true
+            }
         }
         // A book has no page of its own to open in the browser — what the globe
         // button opens for everything else — so it gets the one piece of chrome
@@ -512,6 +533,7 @@ struct DetailPane: View {
         }
         AmberIconButton(symbol: article.isArchived ? "tray.and.arrow.up" : "archivebox") {
             library.setArchived(article, !article.isArchived)
+            Speech.announce(article.isArchived ? String(localized: "Moved to Unread") : String(localized: "Archived"))
             if !article.isArchived { onDismissArticle() }
         }
     }
@@ -528,10 +550,10 @@ struct DetailPane: View {
             VStack(spacing: 18) {
                 AmberSpinner()
                 Text("Fetching from iCloud…")
-                    .font(.system(size: 15, design: .serif))
+                    .scaledFont(size: 15, design: .serif)
                     .foregroundStyle(amber.inkMuted)
                 Text(article.sourceLabel)
-                    .font(.system(size: 11, weight: .medium))
+                    .scaledFont(size: 11, weight: .medium)
                     .tracking(0.6)
                     .foregroundStyle(amber.inkFaint)
             }
@@ -559,6 +581,7 @@ struct DetailPane: View {
                                   highlights: highlights.list(for: article),
                                   pager: pdfPager)
                         .id(article.id)
+                        .accessibilitySortPriority(1)
                         .task(id: article.id) { liveProgress = article.lastScroll }
                         // The app's own callout, over a PDF as over an article.
                         .overlay {
@@ -597,7 +620,8 @@ struct DetailPane: View {
                                      style: Binding(get: { settings.progressStyle },
                                                     set: { settings.progressStyle = $0 }),
                                      available: pageHeight,
-                                     documentLength: documentLength) { velocity in
+                                     documentLength: documentLength,
+                                     turn: { pdfPager.turn($0) }) { velocity in
                             pdfPager.autoScroll(velocity)
                         }
                         .padding(.trailing, 16)
@@ -670,10 +694,10 @@ struct DetailPane: View {
         VStack(spacing: 18) {
             AmberSpinner()
             Text(article.isBook ? "Opening the book…" : "Setting the type…")
-                .font(.system(size: 15, design: .serif))
+                .scaledFont(size: 15, design: .serif)
                 .foregroundStyle(amber.inkMuted)
             Text(article.sourceLabel)
-                .font(.system(size: 11, weight: .medium))
+                .scaledFont(size: 11, weight: .medium)
                 .tracking(0.6)
                 .foregroundStyle(amber.inkFaint)
         }
@@ -733,6 +757,8 @@ struct DetailPane: View {
                 bridge: bridge
             )
             .id(article.id)
+            // The page before the scrubber that sits over its corner.
+            .accessibilitySortPriority(1)
             .task(id: article.id) {
                 liveProgress = article.lastScroll
                 chapters = article.isBook ? BookContents.read(for: article, store: .shared) : []
@@ -801,7 +827,8 @@ struct DetailPane: View {
                              // A spread's length is its width, which a page count
                              // taken in screen heights would understate.
                              documentLength: pageSpread ? documentLength : 0,
-                             spread: pageSpread) { velocity in
+                             spread: pageSpread,
+                             turn: { bridge.runJavaScript("window.__agPager && window.__agPager.step(\($0));") }) { velocity in
                     bridge.runJavaScript("window.__agPager && window.__agPager.autoScroll(\(velocity));")
                 }
                 .padding(.trailing, 16)
@@ -820,13 +847,15 @@ struct DetailPane: View {
                                         @ViewBuilder actions: () -> Actions) -> some View {
         VStack(spacing: 14) {
             Image(systemName: icon)
-                .font(.system(size: 30, weight: .light))
+                .scaledFont(size: 30, weight: .light)
                 .foregroundStyle(amber.inkFaint)
+                .accessibilityHidden(true)
             Text(title)
-                .font(.system(size: 19, weight: .medium, design: .serif))
+                .scaledFont(size: 19, weight: .medium, design: .serif)
                 .foregroundStyle(amber.inkStrong)
+                .accessibilityAddTraits(.isHeader)
             Text(detail)
-                .font(.system(size: 13))
+                .scaledFont(size: 13)
                 .lineSpacing(3)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(amber.inkMuted)
@@ -867,12 +896,12 @@ struct DetailPane: View {
                 Button { onOpenArticle(current) } label: {
                     VStack(spacing: 4) {
                         Text("Continue")
-                            .font(.system(size: 11, weight: .semibold))
+                            .scaledFont(size: 11, weight: .semibold)
                             .tracking(1.2)
                             .textCase(.uppercase)
                             .foregroundStyle(amber.inkFaint)
                         Text(current.displayTitle)
-                            .font(.system(size: isCompact ? 15 : 17, design: .serif))
+                            .scaledFont(size: isCompact ? 15 : 17, design: .serif)
                             .foregroundStyle(amber.inkMuted)
                             .lineLimit(2)
                             .multilineTextAlignment(.center)
@@ -882,6 +911,7 @@ struct DetailPane: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(Text("Continue: \(current.displayTitle)"))
                 .padding(.horizontal, 26)
                 .padding(.top, isCompact ? 18 : 26)
             }
@@ -927,6 +957,8 @@ struct AmberSpinner: View {
             }
         }
         .frame(width: 34, height: 34)
+        // The words beside it say what is being waited for.
+        .accessibilityHidden(true)
         .task {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 70_000_000)

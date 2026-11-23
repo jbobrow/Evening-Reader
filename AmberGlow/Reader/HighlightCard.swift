@@ -40,7 +40,7 @@ struct HighlightCard: View {
 
             ScrollView {
                 Text(highlight.passage)
-                    .font(.system(size: 15, design: .serif))
+                    .scaledFont(size: 15, design: .serif)
                     .lineSpacing(4)
                     .foregroundStyle(amber.ink)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -49,7 +49,9 @@ struct HighlightCard: View {
             .frame(maxHeight: 150)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.leading, 13)
-            .overlay(alignment: .leading) { amber.color(0.62).frame(width: 3) }
+            .overlay(alignment: .leading) {
+                amber.color(0.62).frame(width: 3).accessibilityHidden(true)
+            }
 
             if atSource {
                 VStack(alignment: .leading, spacing: 8) {
@@ -60,7 +62,7 @@ struct HighlightCard: View {
                 VStack(alignment: .leading, spacing: 7) {
                     AmberCaption(text: String(localized: "Note"))
                     Text(highlight.note ?? "")
-                        .font(.system(size: 14))
+                        .scaledFont(size: 14)
                         .lineSpacing(3)
                         .foregroundStyle(amber.inkMuted)
                         .fixedSize(horizontal: false, vertical: true)
@@ -95,6 +97,9 @@ struct HighlightCard: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .shadow(color: amber.color(0.0, opacity: 0.28), radius: 30, y: 10)
+        // Drawn over a page under a scrim, so VoiceOver is kept on the card, and the
+        // scrub closes it the way the close button does — note kept.
+        .amberModal { save(); onClose() }
         // Set here rather than as a @State default: the card is reused for whichever
         // mark is tapped next, and a default is only ever applied once.
         .onChange(of: highlight.id, initial: true) { _, _ in
@@ -145,11 +150,12 @@ struct HighlightCard: View {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Highlight")
-                    .font(.system(size: 17, weight: .semibold, design: .serif))
+                    .scaledFont(size: 17, weight: .semibold, design: .serif)
                     .foregroundStyle(amber.inkStrong)
+                    .accessibilityAddTraits(.isHeader)
                 if let source, !source.isEmpty {
                     Text(source)
-                        .font(.system(size: 11, weight: .medium))
+                        .scaledFont(size: 11, weight: .medium)
                         .tracking(0.4)
                         .lineLimit(1)
                         .foregroundStyle(amber.inkFaint)

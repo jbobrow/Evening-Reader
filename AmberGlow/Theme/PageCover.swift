@@ -42,11 +42,19 @@ struct PageCover<Page: View>: ViewModifier {
     @State private var leaving = false
     /// How far a finger has the page from where it rests, down positive.
     @State private var drag: CGFloat = 0
+    /// Up the whole way and at rest — the page beneath is out of sight.
+    @State private var covering = false
     /// How tall the short page says it is. A guess until it has been laid out.
     @State private var shortHeight: CGFloat = 300
 
     func body(content: Content) -> some View {
         content
+            // Under a whole cover the page beneath is out of sight, and made clear once
+            // the cover is at rest, which takes it out of VoiceOver's reach. (Not hidden:
+            // an `accessibilityHidden(false)` out here would undo every hidden glyph in
+            // the app.) A short page leaves it showing; there the page that is up is
+            // modal, and VoiceOver keeps to it.
+            .opacity(covering && drag == 0 && !leaving ? 0 : 1)
             .overlay {
                 if mounted {
                     GeometryReader { geo in
@@ -56,6 +64,7 @@ struct PageCover<Page: View>: ViewModifier {
             }
             .onChange(of: isPresented, initial: true) { _, show in
                 if show {
+                    Speech.screenChanged()
                     mounted = true
                     leaving = false
                     rest = .gone
@@ -63,9 +72,13 @@ struct PageCover<Page: View>: ViewModifier {
                     // On the next turn, so the page is laid out off the glass first and
                     // has somewhere to come up from.
                     DispatchQueue.main.async {
-                        withAnimation(.drawer) { rest = short ? .short : .full }
+                        withAnimation(.drawer) { rest = short ? .short : .full } completion: {
+                            covering = rest == .full && isPresented
+                        }
                     }
                 } else if mounted {
+                    Speech.screenChanged()
+                    covering = false
                     leaving = true
                     withAnimation(.drawer) { rest = .gone; drag = 0 } completion: {
                         if !isPresented { mounted = false }
@@ -114,6 +127,7 @@ struct PageCover<Page: View>: ViewModifier {
                     .frame(height: max(0, travel - top))
                     .ignoresSafeArea(.container, edges: .horizontal)
                     .onTapGesture { isPresented = false }
+                    .accessibilityHidden(true)
             }
             GlowSurface()
                 // The lamp's frame starts below the island, as the page's does, though
@@ -148,7 +162,9 @@ struct PageCover<Page: View>: ViewModifier {
             page()
                 .environment(\.closePage, { isPresented = false })
                 .environment(\.pageIsShort, short && rest != .full)
-                .environment(\.expandPage, short ? { withAnimation(.drawer) { rest = .full } } : nil)
+                .environment(\.expandPage, short ? {
+                    withAnimation(.drawer) { rest = .full } completion: { covering = isPresented }
+                } : nil)
                 .environment(\.pagePull, short ? pull(shortTravel: shortTravel) : nil)
                 .onPreferenceChange(PageCoverHeight.self) { h in
                     guard h > 0, abs(h - shortHeight) > 0.5 else { return }
@@ -158,6 +174,10 @@ struct PageCover<Page: View>: ViewModifier {
                 .ignoresSafeArea(.container, edges: fullWidth ? .horizontal : [])
                 .contentShape(Rectangle())
                 .offset(y: travel - (top - contentTop))
+                // The two-finger scrub puts the page away, as a pull down does.
+                .accessibilityElement(children: .contain)
+                .accessibilityAction(.escape) { isPresented = false }
+                .accessibilityAddTraits(.isModal)
                 // The ground of the page; a slider or a scroll inside takes its own drags
                 // first, and a button passes them on (`pullsPage()`).
                 .gesture(pull(shortTravel: shortTravel).gesture, isEnabled: short)
@@ -169,6 +189,7 @@ struct PageCover<Page: View>: ViewModifier {
         PagePull(
             changed: { drag = $0 },
             ended: { flung in
+                covering = false
                 withAnimation(.drawer) {
                     drag = 0
                     switch rest {
@@ -182,6 +203,8 @@ struct PageCover<Page: View>: ViewModifier {
                     case .gone:
                         break
                     }
+                } completion: {
+                    covering = rest == .full && isPresented && !leaving
                 }
             })
     }

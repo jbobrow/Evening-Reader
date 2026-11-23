@@ -94,6 +94,9 @@ final class PasteControlHost: UIView {
         // of the app's callouts set their labels in — from there any other size is a
         // scale away.
         fresh.traitOverrides.preferredContentSizeCategory = .extraSmall
+        // Said outright: drawn label-only, and scaled, the control is otherwise left to
+        // name itself.
+        fresh.accessibilityLabel = String(localized: "Paste")
         addSubview(fresh)
         control = fresh
         setNeedsLayout()
@@ -259,6 +262,9 @@ enum CopiedFlash {
         host.view.frame = CGRect(origin: origin, size: size)
         host.view.alpha = 0
         host.view.isUserInteractionEnabled = false
+        // Gone before VoiceOver could get to it, so it is said instead.
+        host.view.accessibilityElementsHidden = true
+        Speech.announce(text)
         host.view.transform = CGAffineTransform(scaleX: 0.92, y: 0.92)
         view.addSubview(host.view)
         UIView.animate(withDuration: 0.14, delay: 0, options: .curveEaseOut) {
@@ -278,6 +284,7 @@ enum CopiedFlash {
 
         var body: some View {
             HStack(spacing: 6) {
+                // The pill is a fixed height, its label at the callout's own size.
                 Image(systemName: "checkmark")
                     .font(.system(size: 11, weight: .semibold))
                 Text(text)

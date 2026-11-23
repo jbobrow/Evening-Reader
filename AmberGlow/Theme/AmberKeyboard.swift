@@ -129,6 +129,13 @@ struct AmberKeyboard: View {
                             send(.char(display(key)))
                             if shifted && !capsLocked { shifted = false }
                         }
+                        // A hold is no way in to the accents with VoiceOver; they are the
+                        // key's actions instead, and type the accented letter outright.
+                        .accents(Self.alternates(for: display(key))) { accent in
+                            lastTyped = accent
+                            send(.char(accent))
+                            if shifted && !capsLocked { shifted = false }
+                        }
                     }
                     if index == 2 { backspaceKey }
                 }
@@ -145,6 +152,7 @@ struct AmberKeyboard: View {
                 AccentPopupView(popup: accents, palette: amber)
                     .offset(x: accents.frame.minX, y: accents.frame.minY)
                     .allowsHitTesting(false)
+                    .accessibilityHidden(true)
             }
         }
         .coordinateSpace(name: Self.space)
@@ -314,18 +322,22 @@ struct AmberKeyboard: View {
                 else { shifted = true }
                 send(.shift)
             }
+            .spoken(String(localized: "Shift"),
+                    value: capsLocked ? String(localized: "Caps lock") : (shifted ? String(localized: "On") : nil))
         } else {
             AmberKeyCap(label: plane == .numbers ? "#+=" : "123",
                         palette: amber, kind: .modifier, width: modifierWidth) {
                 plane = plane == .numbers ? .symbols : .numbers
                 send(.plane(plane))
             }
+            .spoken(plane == .numbers ? String(localized: "More symbols") : String(localized: "Numbers"))
         }
     }
 
     private var backspaceKey: some View {
         AmberKeyCap(symbol: "delete.left", palette: amber, kind: .modifier,
                     width: modifierWidth, repeats: true) { send(.backspace) }
+            .spoken(String(localized: "Delete"))
     }
 
     private var bottomRow: some View {
@@ -340,6 +352,7 @@ struct AmberKeyboard: View {
                 plane = plane == .letters ? .numbers : .letters
                 send(.plane(plane))
             }
+            .spoken(plane == .letters ? String(localized: "Numbers") : String(localized: "Letters"))
             if showsDotCom {
                 AmberKeyCap(label: ".", palette: amber, kind: .modifier,
                             width: isNarrow ? keyWidth : 52) {
@@ -358,6 +371,7 @@ struct AmberKeyboard: View {
             if !isNarrow {
                 AmberKeyCap(symbol: "keyboard.chevron.compact.down",
                             palette: amber, kind: .modifier, width: 60) { send(.hide) }
+                    .spoken(String(localized: "Hide keyboard"))
             }
         }
     }
@@ -528,6 +542,27 @@ struct AmberKeyCap: View {
     /// down; the hold comes after it.
     var hold: KeyHold?
     var action: () -> Void
+    /// What VoiceOver calls the key, where its face is a symbol or an abbreviation, and
+    /// what state it is in — Shift on, or locked.
+    private var spokenName: String?
+    private var spokenValue: String?
+    /// The accented letters the key offers, and what typing one of them does.
+    private var accentOptions: [String] = []
+    private var typeAccent: ((String) -> Void)?
+
+    func spoken(_ name: String, value: String? = nil) -> AmberKeyCap {
+        var key = self
+        key.spokenName = name
+        key.spokenValue = value
+        return key
+    }
+
+    func accents(_ options: [String], type: @escaping (String) -> Void) -> AmberKeyCap {
+        var key = self
+        key.accentOptions = options
+        key.typeAccent = type
+        return key
+    }
 
     init(label: String, palette: AmberPalette, kind: Kind = .letter, width: CGFloat? = nil,
          isActive: Bool = false, repeats: Bool = false, hold: KeyHold? = nil,
@@ -615,6 +650,21 @@ struct AmberKeyCap: View {
         .onDisappear {
             stopRepeating()
             holdTimer?.cancel()
+        }
+        // A keyboard key, to VoiceOver: touch typing works on it, and a key goes when the
+        // finger lifts rather than on touch down.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spokenName ?? label ?? symbol ?? "")
+        .accessibilityValue(spokenValue ?? "")
+        .accessibilityAddTraits(isActive ? [.isKeyboardKey, .isSelected] : .isKeyboardKey)
+        .accessibilityRemoveTraits(.isButton)
+        .accessibilityAction { action() }
+        // Reversed, since SwiftUI hands actions over last first: the commonest accent,
+        // nearest the key on the board, is the first VoiceOver offers.
+        .accessibilityActions {
+            ForEach(accentOptions.reversed(), id: \.self) { accent in
+                Button(accent) { typeAccent?(accent) }
+            }
         }
     }
 

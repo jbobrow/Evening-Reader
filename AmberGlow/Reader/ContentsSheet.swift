@@ -46,10 +46,11 @@ struct ContentsSheet: View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Contents")
-                    .font(.system(size: 18, weight: .semibold, design: .serif))
+                    .scaledFont(size: 18, weight: .semibold, design: .serif)
                     .foregroundStyle(amber.inkStrong)
+                    .accessibilityAddTraits(.isHeader)
                 Text(article.displayTitle)
-                    .font(.system(size: 12))
+                    .scaledFont(size: 12)
                     .foregroundStyle(amber.inkMuted)
                     .lineLimit(1)
             }
@@ -72,18 +73,25 @@ struct ContentsSheet: View {
                         row(for: chapter)
                     }
                     .buttonStyle(.plain)
+                    // The chapter being read is marked by weight and a bar; this is
+                    // the same mark, said.
+                    .accessibilityAddTraits(isCurrent(chapter) ? .isSelected : [])
                 }
             }
             .padding(.vertical, 6)
         }
     }
 
-    private func row(for chapter: BookChapter) -> some View {
-        let isCurrent = chapter.href == currentAnchor
+    private func isCurrent(_ chapter: BookChapter) -> Bool {
+        chapter.href == currentAnchor
             || (currentAnchor?.hasPrefix(chapter.href + "-") ?? false)
+    }
+
+    private func row(for chapter: BookChapter) -> some View {
+        let isCurrent = self.isCurrent(chapter)
         return HStack(spacing: 8) {
             Text(chapter.title)
-                .font(.system(size: 14.5, weight: isCurrent ? .semibold : .regular, design: .serif))
+                .scaledFont(size: 14.5, weight: isCurrent ? .semibold : .regular, design: .serif)
                 .foregroundStyle(isCurrent ? amber.inkStrong : amber.ink)
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)

@@ -64,6 +64,13 @@ final class AmberDictation: ObservableObject {
                 refuse(String(localized: "Allow the microphone and speech recognition for Evening Reader in Settings."))
                 return
             }
+            // VoiceOver says it is listening before the microphone is open, and is given
+            // a moment to finish saying so — otherwise its own voice is the first thing
+            // heard, and typed in.
+            if UIAccessibility.isVoiceOverRunning {
+                Speech.announce(String(localized: "Listening…"))
+                try? await Task.sleep(for: .milliseconds(1100))
+            }
             begin(preferOnDevice: true)
         }
     }
@@ -168,11 +175,14 @@ final class AmberDictation: ObservableObject {
         transcript = ""
         state = .idle
         if !text.isEmpty { onCommit(text) }
+        // What went into the field, read back; or, if nothing was heard, that it stopped.
+        Speech.announce(text.isEmpty ? String(localized: "Stopped listening") : text)
     }
 
     private func refuse(_ reason: String) {
         teardown()
         state = .refused(reason)
+        Speech.announce(reason)
         refusalTimer = Task { [weak self] in
             try? await Task.sleep(for: .seconds(3.5))
             guard !Task.isCancelled, let self, case .refused = self.state else { return }

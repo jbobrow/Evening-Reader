@@ -63,8 +63,9 @@ struct AboutPage: View {
     private var header: some View {
         HStack {
             Text("About")
-                .font(.system(size: isCompact ? 22 : 26, weight: .semibold, design: .serif))
+                .scaledFont(size: isCompact ? 22 : 26, weight: .semibold, design: .serif)
                 .foregroundStyle(amber.inkStrong)
+                .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 12)
             AmberIconButton(symbol: "xmark", action: onClose)
         }

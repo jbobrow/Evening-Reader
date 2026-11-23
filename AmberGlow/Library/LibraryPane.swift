@@ -63,13 +63,15 @@ struct LibraryPane: View {
             if !controlsTrailing && !controlsRailed { AmberIconButton(symbol: "chevron.left", action: onBack) }
             VStack(alignment: .leading, spacing: 1) {
                 Text("Library")
-                    .font(.system(size: 22, weight: .semibold, design: .serif))
+                    .scaledFont(size: 22, weight: .semibold, design: .serif)
                     .foregroundStyle(amber.inkStrong)
                 Text("\(library.count(scope: .unread)) unread")
-                    .font(.system(size: 11, weight: .medium))
+                    .scaledFont(size: 11, weight: .medium)
                     .tracking(0.6)
                     .foregroundStyle(amber.inkFaint)
             }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
             .padding(.leading, controlsTrailing || controlsRailed ? 10 : 4)
             Spacer()
             if !controlsRailed { AmberIconButton(symbol: "plus", action: onAdd) }
@@ -89,8 +91,9 @@ struct LibraryPane: View {
         VStack(spacing: 12) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 13))
+                    .scaledFont(size: 13)
                     .foregroundStyle(amber.inkFaint)
+                    .accessibilityHidden(true)
                 AmberTextField(text: $search,
                                isFocused: $searchFocused,
                                placeholder: String(localized: "Search"),
@@ -99,14 +102,15 @@ struct LibraryPane: View {
                                goLabel: String(localized: "Done"),
                                fontSize: 14,
                                onSubmit: {})
-                    .frame(height: 19)
+                    .frame(minHeight: 19)
                 if !search.isEmpty {
                     Button { search = "" } label: {
                         Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 13))
+                            .scaledFont(size: 13)
                             .foregroundStyle(amber.inkFaint)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel("Clear text")
                 }
             }
             .padding(.horizontal, 10)
@@ -125,6 +129,7 @@ struct LibraryPane: View {
                 // up — the one way to read the clipboard without the system asking.
                 HStack(spacing: 10) {
                     Image(systemName: "doc.on.clipboard")
+                        .accessibilityHidden(true)
                     Text("Save the link on your clipboard")
                     Spacer(minLength: 8)
                     // Held at the size the system wants for it. Squeezed below its
@@ -135,7 +140,7 @@ struct LibraryPane: View {
                     }
                     .frame(width: 84, height: 34)
                 }
-                .font(.system(size: 13, weight: .medium))
+                .scaledFont(size: 13, weight: .medium)
                 .foregroundStyle(amber.ink)
                 .padding(.leading, 14)
                 .padding(.trailing, 5)
@@ -165,11 +170,20 @@ struct LibraryPane: View {
                     ForEach(items) { item in
                         ArticleRow(article: item, isSelected: item.id == selection)
                             .contentShape(Rectangle())
-                            .onTapGesture {
-                                selection = item.id
-                                library.markRead(item)
-                                library.noteOpened(item)
-                                onOpened()
+                            .onTapGesture { open(item) }
+                            // One button per row, and the long press's menu as its
+                            // actions — swipe up or down with VoiceOver to reach them.
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(item.displayTitle)
+                            .accessibilityValue(ArticleRow.spokenDetail(for: item, working: library.working.contains(item.id)))
+                            .accessibilityAddTraits(item.id == selection ? [.isButton, .isSelected] : .isButton)
+                            .accessibilityAction { open(item) }
+                            // Listed last to first: SwiftUI hands its actions to VoiceOver
+                            // in reverse, and Remove belongs at the end, as in the menu.
+                            .accessibilityActions {
+                                ForEach(menuItems(for: item).reversed()) { entry in
+                                    Button(entry.title, action: entry.action)
+                                }
                             }
                             // Track where the row sits so the menu can hang off it. The
                             // overlay must not take touches or it would eat the tap.
@@ -196,6 +210,13 @@ struct LibraryPane: View {
             }
         }
         .scrollIndicators(.hidden)
+    }
+
+    private func open(_ item: SavedArticle) {
+        selection = item.id
+        library.markRead(item)
+        library.noteOpened(item)
+        onOpened()
     }
 
     private func menuItems(for item: SavedArticle) -> [AmberMenuItem] {
@@ -251,16 +272,17 @@ struct LibraryPane: View {
     private var emptyState: some View {
         VStack(spacing: 14) {
             Image(systemName: scope == .archive ? "archivebox" : "book.closed")
-                .font(.system(size: 30, weight: .light))
+                .scaledFont(size: 30, weight: .light)
                 .foregroundStyle(amber.inkFaint)
+                .accessibilityHidden(true)
             Text(scope == .archive ? "Nothing archived yet." : "Nothing to read yet.")
-                .font(.system(size: 16, design: .serif))
+                .scaledFont(size: 16, design: .serif)
                 .foregroundStyle(amber.inkMuted)
             if scope != .archive {
                 // As on the front page: the share sheet is the way in worth learning,
                 // and pasting is the + above, offered outright when a link is copied.
                 Text("Search from the front page for something to read, or tap Share in Safari or any other app and choose Evening Reader.")
-                    .font(.system(size: 13))
+                    .scaledFont(size: 13)
                     .multilineTextAlignment(.center)
                     .foregroundStyle(amber.inkFaint)
                     // The pane is as wide as the phone, and a line of 13pt run right
@@ -294,9 +316,10 @@ struct LibraryPane: View {
     private func noteRow(symbol: String, text: String) -> some View {
         HStack(alignment: .top, spacing: 7) {
             Image(systemName: symbol)
-                .font(.system(size: 11))
+                .scaledFont(size: 11)
+                .accessibilityHidden(true)
             Text(text)
-                .font(.system(size: 12))
+                .scaledFont(size: 12)
                 .lineSpacing(2)
                 .multilineTextAlignment(.leading)
             Spacer(minLength: 0)
@@ -437,6 +460,22 @@ struct ArticleRow: View {
     let article: SavedArticle
     let isSelected: Bool
 
+    /// The line under the title, as VoiceOver says it: where it is from, how long, how
+    /// far in, and whether it is still being read in or could not be.
+    static func spokenDetail(for article: SavedArticle, working: Bool) -> String {
+        var parts = [article.sourceLabel]
+        if article.state == .ready { parts.append(article.lengthLabel) }
+        if working || article.state == .pending {
+            parts.append(article.isBook ? String(localized: "opening") : String(localized: "reading"))
+        } else if article.state == .failed {
+            parts.append(article.isBook ? String(localized: "couldn't open") : String(localized: "no article text"))
+        }
+        if article.lastScroll > 0.02 && article.lastScroll < 0.98 {
+            parts.append(String(localized: "\(Int((article.lastScroll * 100).rounded()))% read"))
+        }
+        return parts.joined(separator: ", ")
+    }
+
     private var isWorking: Bool { library.working.contains(article.id) }
 
     var body: some View {
@@ -450,7 +489,7 @@ struct ArticleRow: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 Text(article.displayTitle)
-                    .font(.system(size: 16, weight: .medium, design: .serif))
+                    .scaledFont(size: 16, weight: .medium, design: .serif)
                     .foregroundStyle(article.readAt == nil ? amber.inkStrong : amber.inkMuted)
                     .lineLimit(3)
                     .multilineTextAlignment(.leading)
@@ -477,7 +516,7 @@ struct ArticleRow: View {
                         }
                     }
                 }
-                .font(.system(size: 11, weight: .medium))
+                .scaledFont(size: 11, weight: .medium)
                 .tracking(0.4)
                 .foregroundStyle(amber.inkFaint)
 

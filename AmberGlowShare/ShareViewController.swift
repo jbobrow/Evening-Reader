@@ -7,7 +7,14 @@ import UniformTypeIdentifiers
 final class ShareViewController: UIViewController {
 
     private var phase: SavePhase = .working {
-        didSet { host?.rootView = SaveCard(phase: phase, palette: palette) }
+        didSet {
+            host?.rootView = SaveCard(phase: phase, palette: palette)
+            // The card changes under VoiceOver's finger without it moving, so the
+            // outcome is said aloud.
+            if UIAccessibility.isVoiceOverRunning {
+                UIAccessibility.post(notification: .announcement, argument: phase.spoken)
+            }
+        }
     }
 
     private var host: UIHostingController<SaveCard>?
@@ -176,6 +183,8 @@ final class ShareViewController: UIViewController {
     }
 
     private func finish(after seconds: Double) {
+        // Long enough, with VoiceOver on, for the outcome to be said before the card goes.
+        let seconds = UIAccessibility.isVoiceOverRunning ? max(seconds, 3) : seconds
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
             self?.extensionContext?.completeRequest(returningItems: nil)
         }
@@ -214,6 +223,11 @@ enum SavePhase: Equatable {
         case .failed(_, let detail): return detail ?? String(localized: "Try sharing the page itself.")
         }
     }
+
+    /// The headline and what follows it, as one thing for VoiceOver to say.
+    var spoken: String {
+        [headline, detail].compactMap { $0 }.joined(separator: ", ")
+    }
 }
 
 private struct SaveCard: View {
@@ -221,22 +235,45 @@ private struct SaveCard: View {
     let palette: AmberPalette
 
     var body: some View {
+        SaveCardFace(phase: phase, palette: palette)
+            // Past the largest sizes the card would outgrow the share sheet it sits in.
+            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+    }
+}
+
+private struct SaveCardFace: View {
+    let phase: SavePhase
+    let palette: AmberPalette
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// The card's sizes, grown with the reader's text size from what they are at the
+    /// default: the headline as body text, the detail as a caption.
+    @ScaledMetric(relativeTo: .title) private var symbolSize: CGFloat = 26
+    @ScaledMetric(relativeTo: .body) private var headlineSize: CGFloat = 17
+    @ScaledMetric(relativeTo: .caption) private var detailSize: CGFloat = 12
+
+    var body: some View {
         VStack(spacing: 14) {
             Image(systemName: phase.symbol)
-                .font(.system(size: 26, weight: .light))
+                .font(.system(size: symbolSize, weight: .light))
                 .foregroundStyle(palette.color(0.10))
+                .accessibilityHidden(true)
             Text(phase.headline)
-                .font(.system(size: 17, weight: .medium, design: .serif))
+                .font(.system(size: headlineSize, weight: .medium, design: .serif))
                 .foregroundStyle(palette.color(0.02))
                 .multilineTextAlignment(.center)
             if let detail = phase.detail {
                 Text(detail)
-                    .font(.system(size: 12))
+                    .font(.system(size: detailSize))
                     .foregroundStyle(palette.color(0.34))
                     .multilineTextAlignment(.center)
-                    .lineLimit(5)
+                    // More lines when the type is large, so a long explanation still fits.
+                    .lineLimit(typeSize.isAccessibilitySize ? 12 : 5)
             }
         }
+        // One card, one thing said: "Saved to Evening Reader, the article's title".
+        .accessibilityElement(children: .combine)
         .padding(.horizontal, 30)
         .padding(.vertical, 28)
         .frame(minWidth: 280, maxWidth: 340)

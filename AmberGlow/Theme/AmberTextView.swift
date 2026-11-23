@@ -25,9 +25,18 @@ struct AmberTextView: UIViewRepresentable {
     var lines: Int = 4
     var onSubmit: () -> Void = {}
 
+    /// At the reader's text size, which the note's type follows.
     var height: CGFloat {
-        let line = UIFont.systemFont(ofSize: fontSize).lineHeight
+        let line = UIFont.systemFont(ofSize: Self.scaled(fontSize)).lineHeight
         return ceil(line * CGFloat(lines) + 4)
+    }
+
+    /// `fontSize` at the system's current text size, held to the same ceiling the app
+    /// holds its own type to.
+    private static func scaled(_ size: CGFloat) -> CGFloat {
+        var category = UIApplication.shared.preferredContentSizeCategory
+        if category > .accessibilityExtraLarge { category = .accessibilityExtraLarge }
+        return AmberType.scaled(size, in: UITraitCollection(preferredContentSizeCategory: category))
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -64,7 +73,7 @@ struct AmberTextView: UIViewRepresentable {
     func updateUIView(_ view: UITextView, context: Context) {
         context.coordinator.parent = self
         if view.text != text { view.text = text }
-        apply(style: view)
+        apply(style: view, typeSize: context.environment.dynamicTypeSize)
         Self.removeEditMenu(from: view)
         context.coordinator.refreshKeyboard(self)
 
@@ -83,13 +92,15 @@ struct AmberTextView: UIViewRepresentable {
         }
     }
 
-    private func apply(style view: UITextView) {
-        view.font = .systemFont(ofSize: fontSize)
+    private func apply(style view: UITextView, typeSize: DynamicTypeSize) {
+        let font = UIFont.systemFont(ofSize: AmberType.scaled(fontSize, for: typeSize))
+        view.font = font
         view.textColor = UIColor(palette.ink)
         view.tintColor = UIColor(palette.inkStrong)
         (view as? AmberInputTextView)?.setPlaceholder(placeholder,
                                                       color: UIColor(palette.inkFaint),
-                                                      font: .systemFont(ofSize: fontSize))
+                                                      font: font)
+        view.accessibilityLabel = placeholder
     }
 
     final class Coordinator: NSObject, UITextViewDelegate, UIGestureRecognizerDelegate {
@@ -219,6 +230,9 @@ private final class AmberInputTextView: UITextView {
         super.init(frame: frame, textContainer: textContainer)
         prompt.numberOfLines = 0
         prompt.isUserInteractionEnabled = false
+        // The view itself carries the placeholder as its label; read here too, it
+        // would be heard twice.
+        prompt.isAccessibilityElement = false
         addSubview(prompt)
     }
 

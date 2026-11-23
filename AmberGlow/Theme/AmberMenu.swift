@@ -36,10 +36,10 @@ struct AmberMenu: View {
                 } label: {
                     HStack(spacing: 11) {
                         Image(systemName: item.symbol)
-                            .font(.system(size: 13))
+                            .scaledFont(size: 13)
                             .frame(width: 18)
                         Text(item.title)
-                            .font(.system(size: 14, weight: item.isDestructive ? .semibold : .regular))
+                            .scaledFont(size: 14, weight: item.isDestructive ? .semibold : .regular)
                         Spacer(minLength: 12)
                     }
                     .foregroundStyle(item.isDestructive ? amber.inkStrong : amber.ink)
@@ -61,6 +61,7 @@ struct AmberMenu: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .shadow(color: amber.color(0.0, opacity: 0.24), radius: 20, y: 6)
+        .amberModal(dismiss: dismiss)
     }
 }
 
@@ -90,12 +91,13 @@ struct AmberConfirm: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(title)
-                .font(.system(size: 19, weight: .semibold, design: .serif))
+                .scaledFont(size: 19, weight: .semibold, design: .serif)
                 .foregroundStyle(amber.inkStrong)
+                .accessibilityAddTraits(.isHeader)
 
             if !message.isEmpty {
                 Text(message)
-                    .font(.system(size: 13))
+                    .scaledFont(size: 13)
                     .lineSpacing(2)
                     .lineLimit(5)
                     .foregroundStyle(amber.inkMuted)
@@ -125,6 +127,8 @@ struct AmberConfirm: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .shadow(color: amber.color(0.0, opacity: 0.28), radius: 30, y: 10)
+        // A choice, so the scrub is the cancel; an acknowledgement has only the one way out.
+        .amberModal(dismiss: cancelTitle == nil ? confirm : cancel)
     }
 }
 
@@ -139,5 +143,7 @@ struct AmberScrim: View {
             .ignoresSafeArea()
             .contentShape(Rectangle())
             .onTapGesture(perform: dismiss)
+            // The card over it is what VoiceOver reads, and the scrub that closes it.
+            .accessibilityHidden(true)
     }
 }

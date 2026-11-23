@@ -29,6 +29,17 @@ struct WhatsNew: Identifiable {
     /// nothing. A point release's entry carries the news of the earlier releases of its
     /// minor version; see `gathered`.
     static let releases: [WhatsNew] = [
+        WhatsNew(version: "1.3", items: [
+            Item(symbol: "accessibility",
+                 title: String(localized: "VoiceOver throughout"),
+                 body: String(localized: "Every button, list and panel speaks, and so does the amber keyboard, with each key's accents in the rotor. In the reader the bar stays up, and swiping up or down on Position turns a page.")),
+            Item(symbol: "textformat.size",
+                 title: String(localized: "Larger Text"),
+                 body: String(localized: "Menus, lists and panels grow with the text size you choose in Settings. The page keeps its own size, set in the display settings, which now goes past twice as large.")),
+            Item(symbol: "circle.lefthalf.filled",
+                 title: String(localized: "Increase Contrast"),
+                 body: String(localized: "With Increase Contrast on, the ink stands further from the page, and the quieter text and hairlines come forward, whatever the glow.")),
+        ]),
         WhatsNew(version: "1.2.1", items: [
             Item(symbol: "character.book.closed.zh",
                  title: String(localized: "In Traditional Chinese"),
@@ -141,6 +152,7 @@ private struct WhatsNewPage: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.closePage) private var closePage
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Taking the tour swaps this page for it, so finishing the tour closes both.
     @State private var takingTour = false
@@ -154,10 +166,10 @@ private struct WhatsNewPage: View {
         ZStack {
             if takingTour {
                 OnboardingSheet()
-                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                    .transition(reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
             } else {
                 news
-                    .transition(.move(edge: .leading).combined(with: .opacity))
+                    .transition(reduceMotion ? .opacity : .move(edge: .leading).combined(with: .opacity))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -170,11 +182,16 @@ private struct WhatsNewPage: View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    AmberCaption(text: "Evening Reader \(release.version)")
-                    Text("What's new")
-                        .font(.system(size: isCompact ? 30 : 34, weight: .semibold, design: .serif))
-                        .foregroundStyle(amber.inkStrong)
-                        .padding(.top, 10)
+                    // One heading: "Evening Reader 1.2.1, What's new".
+                    VStack(alignment: .leading, spacing: 0) {
+                        AmberCaption(text: "Evening Reader \(release.version)")
+                        Text("What's new")
+                            .scaledFont(size: isCompact ? 30 : 34, weight: .semibold, design: .serif)
+                            .foregroundStyle(amber.inkStrong)
+                            .padding(.top, 10)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isHeader)
 
                     VStack(alignment: .leading, spacing: 26) {
                         ForEach(release.items) { item in
@@ -207,17 +224,17 @@ private struct WhatsNewPage: View {
     private func row(_ item: WhatsNew.Item) -> some View {
         HStack(alignment: .top, spacing: 16) {
             Image(systemName: item.symbol)
-                .font(.system(size: 20, weight: .medium))
+                .scaledFont(size: 20, weight: .medium)
                 .foregroundStyle(amber.ink)
-                .frame(width: 30)
+                .frame(minWidth: 30)
                 .padding(.top, 1)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 5) {
                 Text(item.title)
-                    .font(.system(size: 18, weight: .semibold, design: .serif))
+                    .scaledFont(size: 18, weight: .semibold, design: .serif)
                     .foregroundStyle(amber.inkStrong)
                 Text(item.body)
-                    .font(.system(size: 15, design: .serif))
+                    .scaledFont(size: 15, design: .serif)
                     .lineSpacing(3)
                     .foregroundStyle(amber.ink)
                     .fixedSize(horizontal: false, vertical: true)
@@ -232,6 +249,10 @@ private struct WhatsNewPage: View {
             if release.offersTour {
                 Button("Take the tour") {
                     withAnimation(.drawer) { takingTour = true }
+                    // The page VoiceOver was on is gone; start it again at the top of the tour.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                        UIAccessibility.post(notification: .screenChanged, argument: nil)
+                    }
                 }
                 .buttonStyle(AmberButtonStyle(kind: .outline))
             }

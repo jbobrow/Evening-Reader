@@ -143,17 +143,19 @@ struct HomePane: View {
     private var header: some View {
         HStack(spacing: 2) {
             Text(verbatim: "EVENING READER")
-                .font(.system(size: 13, weight: .bold, design: .default))
+                .scaledFont(size: 13, weight: .bold, design: .default)
                 .tracking(2.6)
                 .lineLimit(1)
                 .foregroundStyle(amber.inkStrong)
+                .accessibilityLabel(Text(verbatim: "Evening Reader"))
+                .accessibilityAddTraits(.isHeader)
             Spacer()
             if !controlsRailed {
                 AmberIconButton(symbol: "highlighter", action: onHighlights)
                 AmberIconButton(symbol: "sun.max", isActive: panelOpen, action: onGlow)
             }
             if let onClose {
-                AmberIconButton(symbol: "sidebar.left", action: onClose)
+                AmberIconButton(symbol: "sidebar.left", label: String(localized: "Hide library"), action: onClose)
             }
             if controlsTrailing { CameraStripCollapse() }
         }
@@ -188,13 +190,13 @@ struct HomePane: View {
             VStack(alignment: .leading, spacing: 10) {
                 AmberCaption(text: String(localized: "Continue"))
                 Text(article.displayTitle)
-                    .font(.system(size: 26, weight: .medium, design: .serif))
+                    .scaledFont(size: 26, weight: .medium, design: .serif)
                     .lineSpacing(3)
                     .lineLimit(3)
                     .multilineTextAlignment(.leading)
                     .foregroundStyle(amber.inkStrong)
                 Text(verbatim: "\(article.sourceLabel) · \(article.remainingLabel ?? article.lengthLabel)")
-                    .font(.system(size: 11, weight: .medium))
+                    .scaledFont(size: 11, weight: .medium)
                     .tracking(0.4)
                     .lineLimit(1)
                     .foregroundStyle(amber.inkFaint)
@@ -212,6 +214,10 @@ struct HomePane: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("Continue: \(article.displayTitle)"))
+        .accessibilityValue(Text(verbatim: "\(article.sourceLabel), \(article.remainingLabel ?? article.lengthLabel)"))
+        .accessibilityAddTraits(.isButton)
     }
 
     private func savedBlock(_ article: SavedArticle) -> some View {
@@ -219,13 +225,13 @@ struct HomePane: View {
             VStack(alignment: .leading, spacing: 8) {
                 AmberCaption(text: String(localized: "Just saved"))
                 Text(article.displayTitle)
-                    .font(.system(size: 20, weight: .medium, design: .serif))
+                    .scaledFont(size: 20, weight: .medium, design: .serif)
                     .lineSpacing(2)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
                     .foregroundStyle(amber.inkStrong)
                 Text(verbatim: "\(article.sourceLabel) · \(article.lengthLabel) · \(Self.when(article.addedAt))")
-                    .font(.system(size: 11, weight: .medium))
+                    .scaledFont(size: 11, weight: .medium)
                     .tracking(0.4)
                     .lineLimit(1)
                     .foregroundStyle(amber.inkFaint)
@@ -234,18 +240,23 @@ struct HomePane: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("Just saved: \(article.displayTitle)"))
+        .accessibilityValue(Text(verbatim: "\(article.sourceLabel), \(article.lengthLabel), \(Self.when(article.addedAt))"))
+        .accessibilityAddTraits(.isButton)
     }
 
     private var emptyBlock: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Nothing to read yet.")
-                .font(.system(size: 20, weight: .medium, design: .serif))
+                .scaledFont(size: 20, weight: .medium, design: .serif)
                 .foregroundStyle(amber.inkStrong)
+                .accessibilityAddTraits(.isHeader)
             // The ways in that keep the reader here: the search above and the sites
             // below, both of which end at a page with Read on it. Pasting a link is
             // still a tap away in the Library, and offered there when one is copied.
             Text("Search above for something to read, or open one of your sites below. To keep a page or a book from another app, tap Share there and choose Evening Reader.")
-                .font(.system(size: 13))
+                .scaledFont(size: 13)
                 .lineSpacing(2)
                 .foregroundStyle(amber.inkFaint)
             HStack(spacing: 10) {
@@ -268,18 +279,18 @@ struct HomePane: View {
                 Hairline()
                 HStack(spacing: 12) {
                     Image(systemName: "book.closed")
-                        .font(.system(size: 17, weight: .regular))
+                        .scaledFont(size: 17, weight: .regular)
                         .foregroundStyle(amber.ink)
                     Text("Library")
-                        .font(.system(size: 17, weight: .medium, design: .serif))
+                        .scaledFont(size: 17, weight: .medium, design: .serif)
                         .foregroundStyle(amber.inkStrong)
                     Spacer()
                     Text("\(library.count(scope: .unread)) unread")
-                        .font(.system(size: 12, weight: .medium))
+                        .scaledFont(size: 12, weight: .medium)
                         .tracking(0.4)
                         .foregroundStyle(amber.inkFaint)
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 12, weight: .medium))
+                        .scaledFont(size: 12, weight: .medium)
                         .foregroundStyle(amber.inkFaint)
                 }
                 .padding(.vertical, 16)
@@ -288,6 +299,10 @@ struct HomePane: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Library")
+        .accessibilityValue(Text("\(library.count(scope: .unread)) unread"))
+        .accessibilityAddTraits(.isButton)
     }
 
     private var sitesBlock: some View {
@@ -302,6 +317,12 @@ struct HomePane: View {
                     SiteTile(site: site, icon: sites.icon(for: site))
                         .contentShape(Rectangle())
                         .onTapGesture { onBrowse(site.url) }
+                        // What the long press offers, for VoiceOver's actions rotor.
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityAction { onBrowse(site.url) }
+                        // Declared last to first; VoiceOver lists them Edit, then Remove.
+                        .accessibilityAction(named: Text("Remove")) { sites.remove(site) }
+                        .accessibilityAction(named: Text("Edit")) { onEditSite(site) }
                     .overlay {
                         GeometryReader { geo in
                             let frame = geo.frame(in: .named("homePane"))
@@ -333,12 +354,12 @@ struct HomePane: View {
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 13))
+                    .scaledFont(size: 13)
                     .foregroundStyle(amber.inkFaint)
                 Text("Search your library or the web")
-                    .font(.system(size: 14))
+                    .scaledFont(size: 14)
                     .foregroundStyle(amber.inkFaint)
-                    .frame(height: 19)
+                    .frame(minHeight: 19)
                 Spacer()
             }
             .padding(.horizontal, 10)
@@ -352,6 +373,9 @@ struct HomePane: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Search your library or the web")
+        .accessibilityAddTraits([.isButton, .isSearchField])
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
     }
@@ -366,8 +390,9 @@ struct HomePane: View {
         HStack(spacing: 8) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 13))
+                    .scaledFont(size: 13)
                     .foregroundStyle(amber.inkFaint)
+                    .accessibilityHidden(true)
                 AmberTextField(text: $query,
                                isFocused: $queryFocused,
                                placeholder: String(localized: "Search your library or the web"),
@@ -376,14 +401,15 @@ struct HomePane: View {
                                goLabel: String(localized: "Go"),
                                fontSize: 14,
                                onSubmit: submitQuery)
-                    .frame(height: 19)
+                    .frame(minHeight: 19)
                 if !query.isEmpty {
                     Button { query = "" } label: {
                         Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 13))
+                            .scaledFont(size: 13)
                             .foregroundStyle(amber.inkFaint)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel("Clear text")
                 }
             }
             .padding(.horizontal, 10)
@@ -454,17 +480,17 @@ struct HomePane: View {
         Button { open(article) } label: {
             HStack(spacing: 12) {
                 Image(systemName: article.isBook ? "book.closed" : "doc.text")
-                    .font(.system(size: 17))
+                    .scaledFont(size: 17)
                     .foregroundStyle(amber.inkMuted)
                     .frame(width: 34, height: 34)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(article.displayTitle)
-                        .font(.system(size: 16, weight: .medium, design: .serif))
+                        .scaledFont(size: 16, weight: .medium, design: .serif)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
                         .foregroundStyle(article.readAt == nil ? amber.inkStrong : amber.inkMuted)
                     Text(verbatim: "\(article.sourceLabel) · \(article.lengthLabel)")
-                        .font(.system(size: 11, weight: .medium))
+                        .scaledFont(size: 11, weight: .medium)
                         .tracking(0.4)
                         .foregroundStyle(amber.inkFaint)
                 }
@@ -475,6 +501,10 @@ struct HomePane: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(article.displayTitle)
+        .accessibilityValue(Text(verbatim: "\(article.sourceLabel), \(article.lengthLabel)"))
+        .accessibilityAddTraits(.isButton)
         .overlay(alignment: .bottom) { Hairline(inset: 14) }
     }
 
@@ -484,10 +514,10 @@ struct HomePane: View {
                 SiteFace(site: site, icon: sites.icon(for: site), size: 34)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(site.name.isEmpty ? site.host : site.name)
-                        .font(.system(size: 14, weight: .medium))
+                        .scaledFont(size: 14, weight: .medium)
                         .foregroundStyle(amber.inkStrong)
                     Text(site.host)
-                        .font(.system(size: 11, weight: .medium))
+                        .scaledFont(size: 11, weight: .medium)
                         .tracking(0.4)
                         .foregroundStyle(amber.inkFaint)
                 }
@@ -505,11 +535,11 @@ struct HomePane: View {
         Button(action: action) {
             HStack(spacing: 12) {
                 Image(systemName: symbol)
-                    .font(.system(size: 17))
+                    .scaledFont(size: 17)
                     .foregroundStyle(amber.inkMuted)
                     .frame(width: 34, height: 34)
                 Text(title)
-                    .font(.system(size: 14, weight: .medium))
+                    .scaledFont(size: 14, weight: .medium)
                     .lineLimit(1)
                     .foregroundStyle(amber.inkStrong)
                 Spacer(minLength: 0)

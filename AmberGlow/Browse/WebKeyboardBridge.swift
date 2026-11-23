@@ -481,6 +481,8 @@ final class KeyboardVeil {
             window.windowLevel = .alert + 1
             window.backgroundColor = .clear
             window.isUserInteractionEnabled = false
+            // Nothing in it to read; VoiceOver is kept to the windows beneath.
+            window.accessibilityElementsHidden = true
             // A window of its own would otherwise bring the status bar back with it.
             window.rootViewController = VeilController()
             window.rootViewController?.view.backgroundColor = .clear

@@ -38,6 +38,13 @@ final class PDFPager: NSObject {
         self.link = link
     }
 
+    /// A page on or back, for VoiceOver's swipe on the scrubber.
+    func turn(_ direction: Int) {
+        guard let view else { return }
+        stop()
+        if direction > 0 { view.goToNextPage(nil) } else { view.goToPreviousPage(nil) }
+    }
+
     func stop() {
         link?.invalidate()
         link = nil
@@ -150,7 +157,9 @@ struct PDFReaderView: View {
                         highlights: highlights,
                         pager: pager)
             .amberInk(pageLevel: pageLevel, isNight: isNight)
-            .overlay { BacklightBloom(level: isNight ? 0.0 : pageLevel) }
+            // Light laid over the pages, not anything on them: VoiceOver goes through to
+            // PDFKit's own reading of the text underneath.
+            .overlay { BacklightBloom(level: isNight ? 0.0 : pageLevel).accessibilityHidden(true) }
             // The lattice, painted back on over the top.
             //
             // Everywhere else in the app it comes through from `GlowSurface`, which is
@@ -160,7 +169,7 @@ struct PDFReaderView: View {
             // textured. Same reason the bloom above is painted back on, and in the same
             // order the surface itself stacks them: bloom under, lattice over.
             .overlay {
-                if settings.showTexture { PixelGrid() }
+                if settings.showTexture { PixelGrid().accessibilityHidden(true) }
             }
     }
 }

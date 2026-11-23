@@ -38,10 +38,14 @@ private struct OnboardingPages: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.closePage) private var closePage
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var savingOnly: Bool
 
     @State private var page = 0
+    /// Where VoiceOver is put when the page turns: on the new page's title, rather than
+    /// left on Next with the page it came for unread.
+    @AccessibilityFocusState private var focusedStep: Int?
 
     private enum Art { case litPage, shareButton, shareSheet, library, glow, highlight }
 
@@ -90,6 +94,8 @@ private struct OnboardingPages: View {
 
     private var isLast: Bool { page == steps.count - 1 }
     private var isCompact: Bool { sizeClass == .compact }
+    /// The page sliding over, or with Reduce Motion simply there.
+    private var turn: Animation? { reduceMotion ? nil : .drawer }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -100,7 +106,7 @@ private struct OnboardingPages: View {
                         .buttonStyle(AmberButtonStyle(kind: .quiet))
                 }
             }
-            .frame(height: 34)
+            .frame(minHeight: 34)
             .padding(.horizontal, 16)
             .padding(.top, 12)
 
@@ -111,6 +117,11 @@ private struct OnboardingPages: View {
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
+            .onChange(of: page) { _, now in
+                guard UIAccessibility.isVoiceOverRunning else { return }
+                // A beat, so the new page is laid out before focus is sent to it.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { focusedStep = now }
+            }
 
             footer
         }
@@ -129,19 +140,25 @@ private struct OnboardingPages: View {
                     .frame(maxWidth: .infinity)
 
                 VStack(alignment: .leading, spacing: 12) {
-                    AmberCaption(text: step.caption)
-                    Text(step.title)
-                        .font(.system(size: isCompact ? 26 : 30, weight: .semibold, design: .serif))
-                        .foregroundStyle(amber.inkStrong)
-                        .fixedSize(horizontal: false, vertical: true)
+                    // The caption and the title read as one heading: "Step one, Tap Share".
+                    VStack(alignment: .leading, spacing: 12) {
+                        AmberCaption(text: step.caption)
+                        Text(step.title)
+                            .scaledFont(size: isCompact ? 26 : 30, weight: .semibold, design: .serif)
+                            .foregroundStyle(amber.inkStrong)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityFocused($focusedStep, equals: index)
                     Text(step.body)
-                        .font(.system(size: 16, design: .serif))
+                        .scaledFont(size: 16, design: .serif)
                         .lineSpacing(4)
                         .foregroundStyle(amber.ink)
                         .fixedSize(horizontal: false, vertical: true)
                     if let note = step.note {
                         Text(note)
-                            .font(.system(size: 13))
+                            .scaledFont(size: 13)
                             .lineSpacing(3)
                             .foregroundStyle(amber.inkMuted)
                             .fixedSize(horizontal: false, vertical: true)
@@ -179,14 +196,22 @@ private struct OnboardingPages: View {
                         .frame(width: index == page ? 18 : 7, height: 7)
                 }
             }
-            .animation(.drawer, value: page)
+            .animation(turn, value: page)
             .accessibilityElement()
             .accessibilityLabel("Page \(page + 1) of \(steps.count)")
+            // Swiping up or down on the dots turns the page, as swiping the page does.
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: if page < steps.count - 1 { withAnimation(turn) { page += 1 } }
+                case .decrement: if page > 0 { withAnimation(turn) { page -= 1 } }
+                @unknown default: break
+                }
+            }
 
             Spacer()
 
             Button(isLast ? "Start reading" : "Next") {
-                if isLast { finish() } else { withAnimation(.drawer) { page += 1 } }
+                if isLast { finish() } else { withAnimation(turn) { page += 1 } }
             }
             .buttonStyle(AmberButtonStyle(kind: .solid))
         }

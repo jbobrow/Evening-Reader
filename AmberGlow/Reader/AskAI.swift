@@ -163,10 +163,11 @@ struct AskAISheet: View {
     private var unavailable: some View {
         VStack(spacing: 12) {
             Text("Not available here")
-                .font(.system(size: 18, weight: .semibold, design: .serif))
+                .scaledFont(size: 18, weight: .semibold, design: .serif)
                 .foregroundStyle(amber.inkStrong)
+                .accessibilityAddTraits(.isHeader)
             Text(AppleIntelligence.absence)
-                .font(.system(size: 13))
+                .scaledFont(size: 13)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(amber.inkMuted)
             Button("Close") { dismiss() }
@@ -214,7 +215,7 @@ private struct AskAIBody: View {
                     }
                     if let problem = chat.problem {
                         Text(problem)
-                            .font(.system(size: 12.5))
+                            .scaledFont(size: 12.5)
                             .lineSpacing(2)
                             .foregroundStyle(amber.inkMuted)
                     }
@@ -228,16 +229,27 @@ private struct AskAIBody: View {
             askField
         }
         .onDisappear { chat.cancel() }
+        // The answer is written in a few lines at a time, somewhere other than the
+        // field the question was typed into. Once it is done, it is read out whole.
+        .onChange(of: chat.isAnswering) { was, now in
+            guard was, !now else { return }
+            if let problem = chat.problem {
+                Speech.announce(problem)
+            } else if let answer = chat.turns.last?.answer, !answer.isEmpty {
+                Speech.announce(answer)
+            }
+        }
     }
 
     private var header: some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Ask about this")
-                    .font(.system(size: 18, weight: .semibold, design: .serif))
+                    .scaledFont(size: 18, weight: .semibold, design: .serif)
                     .foregroundStyle(amber.inkStrong)
+                    .accessibilityAddTraits(.isHeader)
                 Text("Answered on this device")
-                    .font(.system(size: 11, weight: .medium))
+                    .scaledFont(size: 11, weight: .medium)
                     .tracking(0.5)
                     .foregroundStyle(amber.inkFaint)
             }
@@ -252,14 +264,14 @@ private struct AskAIBody: View {
 
     private var quotedPassage: some View {
         Text(passage)
-            .font(.system(size: 14, design: .serif))
+            .scaledFont(size: 14, design: .serif)
             .lineSpacing(3)
             .lineLimit(6)
             .foregroundStyle(amber.inkMuted)
             .padding(.leading, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .overlay(alignment: .leading) {
-                amber.color(0.62).frame(width: 3)
+                amber.color(0.62).frame(width: 3).accessibilityHidden(true)
             }
     }
 
@@ -276,13 +288,15 @@ private struct AskAIBody: View {
     private func turnView(_ turn: PassageChat.Turn) -> some View {
         VStack(alignment: .leading, spacing: 7) {
             Text(turn.question)
-                .font(.system(size: 13.5, weight: .semibold))
+                .scaledFont(size: 13.5, weight: .semibold)
                 .foregroundStyle(amber.inkStrong)
             if turn.answer.isEmpty {
                 AmberSpinner().padding(.vertical, 4)
+                    .accessibilityElement()
+                    .accessibilityLabel("Answering")
             } else {
                 Text(turn.answer)
-                    .font(.system(size: 14.5, design: .serif))
+                    .scaledFont(size: 14.5, design: .serif)
                     .lineSpacing(3.5)
                     .foregroundStyle(amber.ink)
                     .textSelection(.enabled)
@@ -301,7 +315,7 @@ private struct AskAIBody: View {
                            goLabel: String(localized: "Ask"),
                            fontSize: 15,
                            onSubmit: { submit(question) })
-                .frame(height: 21)
+                .frame(minHeight: 21)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 11)
                 .background(

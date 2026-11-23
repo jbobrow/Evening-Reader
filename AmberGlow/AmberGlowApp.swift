@@ -19,6 +19,9 @@ struct AmberGlowApp: App {
                 .preferredColorScheme(.light)   // we paint every surface ourselves
                 .statusBarHidden(true)          // no clock, no wifi, no battery — just the panel
                 .persistentSystemOverlays(.hidden)
+                // The furniture grows with the reader's text size up to here; past it the
+                // bars have no room left to give, and the page's own size is the slider's.
+                .dynamicTypeSize(...DynamicTypeSize.accessibility3)
                 .tracksReviewEligibility()
                 .background(BlackGlass())
         }
@@ -85,6 +88,8 @@ struct RootView: View {
     @State private var drawerDrag: CGFloat = 0
     /// True once a touch has committed to moving the drawer rather than scrolling.
     @State private var drawerTracking = false
+    /// The drawer has finished going and is wholly off the glass — see `libraryPane`.
+    @State private var drawerAway = false
     /// Whether the page has text selected, while the edge strip stands aside for it.
     @State private var pageHasSelection = false
     /// Article awaiting a delete confirmation.
@@ -187,6 +192,7 @@ struct RootView: View {
                     // can be dismissed from the side you are already reading on.
                     .gesture(drawerDragGesture(width: drawerTravel))
                     .allowsHitTesting(progress > 0.001)
+                    .accessibilityHidden(true)
                     .zIndex(1)
 
                 libraryPane()
@@ -205,6 +211,20 @@ struct RootView: View {
                     }
                     .offset(x: offset)
                     .simultaneousGesture(drawerDragGesture(width: drawerTravel))
+                    // Put away, the drawer is off the glass but still laid out, and
+                    // VoiceOver would find it there; once it has finished going it is
+                    // made clear, which takes it out of VoiceOver's reach. (Not hidden:
+                    // an `accessibilityHidden(false)` this far out would undo every
+                    // hidden glyph inside it.) Out, it is the one thing VoiceOver reads —
+                    // the page beside it is under the dimming — and the scrub puts it
+                    // away, where there is a page to put it away onto.
+                    .opacity(drawerAway ? 0 : 1)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityAddTraits(showLibrary ? .isModal : [])
+                    .accessibilityAction(.escape) {
+                        guard !drawerPinned else { return }
+                        withAnimation(.drawer) { showLibrary = false }
+                    }
                     .zIndex(2)
 
                 glowOverlay(in: geo.size)
@@ -303,9 +323,19 @@ struct RootView: View {
         // gesture that is interrupted rather than ended keeps its travel, and that travel
         // goes on being added to the drawer's position — so it is cleared here as well as
         // in the gesture, where an interruption is the one case that never reaches.
-        .onChange(of: showLibrary) { _, _ in
+        .onChange(of: showLibrary) { _, open in
             drawerDrag = 0
             drawerTracking = false
+            Speech.screenChanged()
+            if open {
+                drawerAway = false
+            } else {
+                // After the slide, so it is never seen to go clear.
+                Task {
+                    try? await Task.sleep(for: .seconds(0.6))
+                    if !showLibrary && !drawerTracking { drawerAway = true }
+                }
+            }
         }
         // The article on the page went — archived from its own top bar, removed, or gone
         // from iCloud — and on a phone that leaves an empty page. The drawer comes back
@@ -463,6 +493,7 @@ struct RootView: View {
                     guard abs(value.translation.width) > abs(value.translation.height),
                           abs(value.translation.width) > 4 else { return }
                     drawerTracking = true
+                    drawerAway = false
                 }
                 let pull = value.translation.width
                 // Pinned, it moves a fraction of the pull and no further than a hand's
@@ -475,6 +506,13 @@ struct RootView: View {
             .onEnded { value in
                 guard drawerTracking else { drawerDrag = 0; return }
                 drawerTracking = false
+                // A pull out that fell back leaves the drawer where it was: away.
+                if !showLibrary {
+                    Task {
+                        try? await Task.sleep(for: .seconds(0.6))
+                        if !showLibrary && !drawerTracking { drawerAway = true }
+                    }
+                }
                 let predicted = value.predictedEndTranslation.width
                 let opened = showLibrary
                     ? drawerPinned || predicted > -width * 0.4   // a small pull leaves it open
@@ -509,6 +547,8 @@ struct RootView: View {
         // selection the strip lets the page have its touches, or that handle could not
         // be taken hold of at all.
         .allowsHitTesting(!showLibrary && !pageHasSelection)
+        // The pull is for a finger. VoiceOver has the bar's library button.
+        .accessibilityHidden(true)
         .zIndex(1)
     }
 

@@ -72,13 +72,13 @@ struct PresetChip: View {
                 .overlay(Circle().strokeBorder(amber.color(0.35, opacity: 0.45), lineWidth: 1))
 
             Text(preset.name)
-                .font(.system(size: 12.5, weight: .medium))
+                .scaledFont(size: 12.5, weight: .medium)
                 .foregroundStyle(isActive ? amber.color(0.92) : amber.ink)
                 .lineLimit(1)
 
             Button(action: remove) {
                 Image(systemName: "xmark")
-                    .font(.system(size: 8.5, weight: .bold))
+                    .scaledFont(size: 8.5, weight: .bold)
                     .foregroundStyle(isActive ? amber.color(0.92).opacity(0.7) : amber.inkFaint)
                     .padding(3)
                     .contentShape(Rectangle())
@@ -96,6 +96,13 @@ struct PresetChip: View {
         }
         .contentShape(Capsule())
         .onTapGesture(perform: apply)
+        // One element: the chip is the button, and the ✕ is its Remove action — a target
+        // that small, beside the name, is easier found in the actions rotor.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(preset.name)
+        .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction(.default, apply)
+        .accessibilityAction(named: Text("Remove"), remove)
     }
 
     /// The page colour this preset would produce.

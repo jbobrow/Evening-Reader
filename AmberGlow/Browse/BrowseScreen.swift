@@ -12,6 +12,8 @@ struct BrowseScreen: View {
     @Environment(\.controlsTrailing) private var controlsTrailing
     @Environment(\.controlsRailed) private var controlsRailed
     @Environment(\.cameraStrip) private var cameraStrip
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let initialURL: URL?
     /// Leaving for the drawer: the browser goes, and the front page is what is left.
@@ -43,6 +45,8 @@ struct BrowseScreen: View {
 
     var body: some View {
         pane
+            // The scrub leaves the way the bar's own way out does.
+            .accessibilityAction(.escape) { showsAppBar ? leaveForDrawer() : close() }
             .animation(.easeOut(duration: 0.22), value: model.chromeHidden)
             .animation(.easeOut(duration: 0.22), value: model.appMode)
             .animation(.easeOut(duration: 0.22), value: model.videoFullscreen)
@@ -135,11 +139,12 @@ struct BrowseScreen: View {
                                 .frame(width: geo.size.width * model.progress, height: 2)
                         }
                         .frame(height: 2)
+                        .accessibilityHidden(true)
                     } else {
                         Hairline()
                     }
                 }
-                .transition(.move(edge: .top).combined(with: .opacity))
+                .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
             }
             // Same split as the reader: the page runs to the bezel, the scrubber stays
             // inside the safe area so it is not sitting on the home indicator.
@@ -267,10 +272,8 @@ struct BrowseScreen: View {
                 save(openReader: false)
             }
             .disabled(model.currentURL == nil)
-            .accessibilityLabel("Save")
             AmberIconButton(symbol: "doc.plaintext") { save(openReader: true) }
                 .disabled(model.currentURL == nil)
-                .accessibilityLabel("Read")
         }
     }
 
@@ -468,11 +471,11 @@ struct BrowseScreen: View {
             } label: {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(appName)
-                        .font(.system(size: 13, weight: .semibold, design: .serif))
+                        .scaledFont(size: 13, weight: .semibold, design: .serif)
                         .foregroundStyle(amber.ink)
                     if let host = bareHost, host != appName {
                         Text(host)
-                            .font(.system(size: 11))
+                            .scaledFont(size: 11)
                             .foregroundStyle(amber.inkFaint)
                     }
                 }
@@ -482,6 +485,7 @@ struct BrowseScreen: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityHint("Shows the address")
             if !controlsRailed {
                 if model.isSaveable {
                     saveButton
@@ -505,12 +509,14 @@ struct BrowseScreen: View {
 
     /// Out to the front page, the browser going with it.
     private var drawerButton: some View {
-        AmberIconButton(symbol: "sidebar.left") {
-            addressFocused = false
-            AmberKeyboardInstaller.putAway()
-            onShowDrawer()
-            dismiss()
-        }
+        AmberIconButton(symbol: "sidebar.left", action: leaveForDrawer)
+    }
+
+    private func leaveForDrawer() {
+        addressFocused = false
+        AmberKeyboardInstaller.putAway()
+        onShowDrawer()
+        dismiss()
     }
 
     /// What the app is called: its tile's name, or what the page calls itself if the
@@ -530,12 +536,13 @@ struct BrowseScreen: View {
     private func travelChip(symbol: String, enabled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 13, weight: .semibold))
-                .frame(width: 14)
+                .scaledFont(size: 13, weight: .semibold)
+                .frame(minWidth: 14)
         }
         .buttonStyle(AmberButtonStyle(kind: .outline, size: 13))
         .opacity(enabled ? 1 : 0.3)
         .disabled(!enabled)
+        .accessibilityLabel(AmberIconButton.name(for: symbol))
     }
 
     private var glowButton: some View {
@@ -545,19 +552,21 @@ struct BrowseScreen: View {
     }
 
     private var closeButton: some View {
-        AmberIconButton(symbol: "xmark") {
-            // Let go of the keyboard before the cover goes, so it is seen to go down
-            // rather than found still standing over whatever is underneath.
-            addressFocused = false
-            AmberKeyboardInstaller.putAway()
-            // An address called up from an app's bar is put back, not the browser: the
-            // bar it came from is still there to go back to.
-            if editingAddress {
-                address = model.currentURL?.absoluteString ?? address
-                return
-            }
-            dismiss()
+        AmberIconButton(symbol: "xmark", action: close)
+    }
+
+    private func close() {
+        // Let go of the keyboard before the cover goes, so it is seen to go down
+        // rather than found still standing over whatever is underneath.
+        addressFocused = false
+        AmberKeyboardInstaller.putAway()
+        // An address called up from an app's bar is put back, not the browser: the
+        // bar it came from is still there to go back to.
+        if editingAddress {
+            address = model.currentURL?.absoluteString ?? address
+            return
         }
+        dismiss()
     }
 
     private var backButton: some View {
@@ -590,6 +599,7 @@ struct BrowseScreen: View {
             siteDraft = SiteDraft(name: Self.siteName(from: model.pageTitle, host: host),
                                   address: root.absoluteString)
         } label: {
+            // Held at the bar's size, inside the field's frame, like the bar's other glyphs.
             Image(systemName: symbol)
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(pinned || model.isLoading ? amber.inkFaint : amber.ink)
@@ -598,6 +608,8 @@ struct BrowseScreen: View {
         }
         .buttonStyle(.plain)
         .disabled(pinned || model.isLoading || model.currentURL == nil)
+        .accessibilityLabel(model.isLoading ? String(localized: "Loading")
+                            : pinned ? String(localized: "In Sites") : String(localized: "Add to Sites"))
     }
 
     /// A name for a site, from what the page calls itself. Titles put the site last,
@@ -644,21 +656,24 @@ struct BrowseScreen: View {
                            fontSize: 13,
                            onSubmit: { model.submit(address) })
                 .frame(maxWidth: .infinity)
-                .frame(height: 18)
+                // As tall as a line of the field's type, which grows with the text size.
+                .frame(height: 18 * AmberType.scaled(13, for: typeSize) / 13)
             if model.isLoading {
                 Button { model.web.stopLoading() } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 12))
+                        .scaledFont(size: 12)
                         .foregroundStyle(amber.inkFaint)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Stop")
             } else if model.currentURL != nil {
                 Button { model.web.reload() } label: {
                     Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 12))
+                        .scaledFont(size: 12)
                         .foregroundStyle(amber.inkFaint)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Reload")
             }
         }
         .padding(.leading, 6)
@@ -687,6 +702,7 @@ struct BrowseScreen: View {
             dismiss()
         } else {
             savedFlash = true
+            Speech.announce(String(localized: "Saved"))
             Task {
                 try? await Task.sleep(nanoseconds: 1_400_000_000)
                 savedFlash = false
@@ -725,6 +741,7 @@ private struct VideoFullscreenHandling: ViewModifier {
 /// where you are, and the way out — and they go again after a few seconds of playing.
 private struct VideoControls: View {
     @Environment(\.amber) private var amber
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     var model: BrowserModel
     var onLeave: () -> Void
 
@@ -742,6 +759,9 @@ private struct VideoControls: View {
             Color.black.opacity(0.001)
                 .contentShape(Rectangle())
                 .onTapGesture { shown ? hide() : show() }
+                // Under VoiceOver the controls stay up (see `scheduleHide`), so there is
+                // nothing for this to bring back.
+                .accessibilityHidden(true)
             if shown {
                 amber.color(0.0, opacity: 0.35)
                     .allowsHitTesting(false)
@@ -751,6 +771,8 @@ private struct VideoControls: View {
             }
         }
         .ignoresSafeArea()
+        // The scrub comes out of full screen, as the button in the corner does.
+        .amberModal(dismiss: onLeave)
         .animation(.easeOut(duration: 0.2), value: shown)
         .onAppear { show() }
         .onDisappear { hideTask?.cancel(); seekTask?.cancel() }
@@ -799,11 +821,16 @@ private struct VideoControls: View {
         return HStack(spacing: 14) {
             Text(Self.clock(time))
                 .frame(minWidth: 44, alignment: .trailing)
-            VideoScrubber(fraction: video.duration > 0 ? time / video.duration : 0) { f in
+                .accessibilityHidden(true)
+            // The scrubber says both times itself, and steps ten seconds a swipe.
+            VideoScrubber(fraction: video.duration > 0 ? time / video.duration : 0,
+                          spokenValue: String(localized: "\(Self.spoken(time)) of \(Self.spoken(video.duration))"),
+                          step: 10 / video.duration) { f in
                 seek(to: f * video.duration)
             }
             Text(Self.clock(video.duration))
                 .frame(minWidth: 44, alignment: .leading)
+                .accessibilityHidden(true)
         }
         .font(.system(size: 13, weight: .medium).monospacedDigit())
         .foregroundStyle(amber.color(0.93))
@@ -841,7 +868,8 @@ private struct VideoControls: View {
     /// moved. A paused video keeps its controls up.
     private func scheduleHide() {
         hideTask?.cancel()
-        guard shown, let video, !video.paused else { return }
+        // Controls that go while VoiceOver is reading them leave nothing under the finger.
+        guard shown, !voiceOver, let video, !video.paused else { return }
         hideTask = Task {
             try? await Task.sleep(for: .seconds(3))
             guard !Task.isCancelled, scrubbing == nil else { return }
@@ -854,6 +882,12 @@ private struct VideoControls: View {
         let h = s / 3600, m = (s % 3600) / 60, sec = s % 60
         return h > 0 ? String(format: "%d:%02d:%02d", h, m, sec) : String(format: "%d:%02d", m, sec)
     }
+
+    /// The same time in words — "1 minute, 5 seconds" — which reads better than a clock.
+    private static func spoken(_ seconds: Double) -> String {
+        Duration.seconds(max(0, Int(seconds.rounded(.down))))
+            .formatted(.units(allowed: [.hours, .minutes, .seconds], width: .wide))
+    }
 }
 
 /// Where the video is, as a player draws it: a thin rounded line, filled to here, and
@@ -862,6 +896,10 @@ private struct VideoControls: View {
 private struct VideoScrubber: View {
     @Environment(\.amber) private var amber
     var fraction: Double
+    /// What VoiceOver says the position is.
+    var spokenValue: String
+    /// How far one swipe up or down moves it, as a fraction of the whole.
+    var step: Double
     var onChange: (Double) -> Void
 
     @State private var dragging = false
@@ -895,6 +933,14 @@ private struct VideoScrubber: View {
         .frame(height: 32)
         .accessibilityElement()
         .accessibilityLabel("Position")
-        .accessibilityValue("\(Int((min(max(fraction, 0), 1) * 100).rounded())) percent")
+        .accessibilityValue(spokenValue)
+        .accessibilityAdjustableAction { direction in
+            let f = min(max(fraction, 0), 1)
+            switch direction {
+            case .increment: onChange(min(1, f + step))
+            case .decrement: onChange(max(0, f - step))
+            @unknown default: break
+            }
+        }
     }
 }

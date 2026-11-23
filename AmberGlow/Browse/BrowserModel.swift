@@ -261,6 +261,25 @@ final class BrowserModel: NSObject, WKScriptMessageHandler, WKUIDelegate,
         pageIndicator.hide(in: webView)
         reportPDFPosition()
         probeSaveable()
+        // The bar's thin progress line is all a sighted reader gets; VoiceOver is told.
+        Speech.announce(pageTitle.isEmpty ? String(localized: "Page loaded") : pageTitle)
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
+                 withError error: Error) {
+        announceFailure(error)
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        announceFailure(error)
+    }
+
+    /// A load that went wrong, said aloud. A load cancelled — by another one, or by the
+    /// link re-issued below — is not a failure, and nothing is said.
+    private func announceFailure(_ error: Error) {
+        let error = error as NSError
+        guard error.domain == NSURLErrorDomain, error.code != NSURLErrorCancelled else { return }
+        Speech.announce(String(localized: "Couldn't load that page."))
     }
 
     /// Is there an article here? Counted rather than judged: a couple of hundred words
@@ -322,6 +341,9 @@ final class BrowserModel: NSObject, WKScriptMessageHandler, WKUIDelegate,
     /// after each move lets the page settle at its new size before scrolling is listened
     /// to again.
     private func followScroll(show: Bool) {
+        // VoiceOver scrolls the page a screen at a time as it reads, which would put the
+        // bar away for good — and with it the way out. It stays while VoiceOver is on.
+        if !show, UIAccessibility.isVoiceOverRunning { return }
         guard !chromeStays, chromeHidden == show,
               Date().timeIntervalSince(chromeMovedAt) > 1 else { return }
         chromeMovedAt = Date()

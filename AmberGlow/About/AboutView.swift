@@ -182,6 +182,7 @@ struct AboutView<AppRows: View>: View {
                 Text(app.name)
                     .font(.title2.bold())
                     .foregroundStyle(style.ink)
+                    .accessibilityAddTraits(.isHeader)
                 if let version = Self.version {
                     Text(version)
                         .font(.footnote)
@@ -246,6 +247,7 @@ struct AboutLink: View {
         Link(destination: url) {
             AboutRowLabel(title: title, systemImage: systemImage, accessory: "arrow.up.right")
         }
+        .accessibilityHint(Text("Opens \(url.host() ?? url.absoluteString)"))
     }
 }
 
@@ -263,16 +265,19 @@ private struct AboutRowLabel: View {
             // What `List` would otherwise give a row: its height, its insets, the
             // icon in a column of its own, and the line above, from the title on.
             HStack(spacing: 14) {
+                // The icons say nothing the title doesn't, so only the title is read.
                 Image(systemName: systemImage)
                     .font(.body)
                     .frame(width: 26)
                     .foregroundStyle(style.ink)
+                    .accessibilityHidden(true)
                 Text(title)
                     .foregroundStyle(style.ink)
                 Spacer(minLength: 8)
                 Image(systemName: accessory)
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(style.faintInk)
+                    .accessibilityHidden(true)
             }
             .padding(.horizontal, 16)
             .frame(minHeight: 52)
@@ -290,6 +295,7 @@ private struct AboutRowLabel: View {
                 Image(systemName: accessory)
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(style.faintInk)   // not the row's tint
+                    .accessibilityHidden(true)
             }
             .contentShape(Rectangle())
         }
