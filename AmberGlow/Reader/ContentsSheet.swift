@@ -51,8 +51,8 @@ struct ContentsSheet: View {
                     .accessibilityAddTraits(.isHeader)
                 Text(article.displayTitle)
                     .scaledFont(size: 12)
-                    .foregroundStyle(amber.inkMuted)
                     .lineLimit(1)
+                    .inkStyle(amber.inkMuted, emojiIn: article.displayTitle)
             }
             Spacer()
             AmberIconButton(symbol: "xmark") { dismiss() }

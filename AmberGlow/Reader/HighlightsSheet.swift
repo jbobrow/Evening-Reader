@@ -104,6 +104,7 @@ struct HighlightsSheet: View {
                 HStack(spacing: 6) {
                     if let scope {
                         Text(scope.displayTitle).lineLimit(1)
+                            .inkStyle(amber.inkFaint, emojiIn: scope.displayTitle)
                         Text("·").accessibilityHidden(true)
                     }
                     Text(total == 1 ? "1 passage" : "\(total) passages")
@@ -208,6 +209,7 @@ struct HighlightsSheet: View {
             Text(group.article.displayTitle)
                 .scaledFont(size: 12, weight: .semibold)
                 .lineLimit(1)
+                .inkStyle(amber.inkFaint, emojiIn: group.article.displayTitle)
             Text("·").accessibilityHidden(true)
             // A bare number is clear enough under a title on the glass; read out, it
             // needs its noun.

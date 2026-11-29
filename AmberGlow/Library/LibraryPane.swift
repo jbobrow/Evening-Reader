@@ -490,7 +490,8 @@ struct ArticleRow: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(article.displayTitle)
                     .scaledFont(size: 16, weight: .medium, design: .serif)
-                    .foregroundStyle(article.readAt == nil ? amber.inkStrong : amber.inkMuted)
+                    .inkStyle(article.readAt == nil ? amber.inkStrong : amber.inkMuted,
+                              emojiIn: article.displayTitle)
                     .lineLimit(3)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
