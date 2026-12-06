@@ -51,6 +51,8 @@ struct AmberKeyboard: View {
     /// itself from the inside feeds a layout change back into the layout being computed,
     /// which is enough to stop the input view being presented at all.
     var boardWidth: CGFloat
+    /// The language on the letters plane.
+    var layout: AmberKeyboardLayout = .english
     var onKey: (AmberKey) -> Void
 
     @State private var plane: Plane = .letters
@@ -73,8 +75,12 @@ struct AmberKeyboard: View {
     /// Width available to a row of keys, once the board's own padding is taken off.
     private var rowWidth: CGFloat { max(0, boardWidth - 12) }
 
-    /// What one letter key in the top row comes out at — ten of them and nine gaps.
-    private var keyWidth: CGFloat { max(0, (rowWidth - 9 * gap) / 10) }
+    /// What one letter key comes out at: the layout's longest row — ten keys, in English —
+    /// and the gaps between them, filling the width.
+    private var keyWidth: CGFloat {
+        let columns = CGFloat(layout.columns)
+        return max(0, (rowWidth - (columns - 1) * gap) / columns)
+    }
 
     private let gap: CGFloat = 6
 
@@ -85,12 +91,14 @@ struct AmberKeyboard: View {
     static let height: CGFloat = 8 + 31 + 4 * keyHeight + 4 * 7 + 6
     static let keyHeight: CGFloat = 46
 
-    /// Shift and backspace take whatever is left of the third row once its seven letters
-    /// have kept the width the top row gave them, so a key is the same size wherever it
-    /// sits. On a wide panel that would leave two enormous slabs, so they stop at 74.
+    /// Shift and backspace take whatever is left of the third row once its letters — seven,
+    /// in English — have kept the width the top row gave them, so a key is the same size
+    /// wherever it sits. On a wide panel that would leave two enormous slabs, so they stop
+    /// at 74.
     private var modifierWidth: CGFloat {
         guard keyWidth > 0 else { return 74 }
-        return max(38, min(74, (rowWidth - 8 * gap - 7 * keyWidth) / 2))
+        let letters = CGFloat(layout.letters[2].count)
+        return max(38, min(74, (rowWidth - (letters + 1) * gap - letters * keyWidth) / 2))
     }
 
     /// True where the bottom row's fixed keys would not leave the space bar room to be
@@ -102,9 +110,7 @@ struct AmberKeyboard: View {
     private var rows: [[String]] {
         switch plane {
         case .letters:
-            return [["q","w","e","r","t","y","u","i","o","p"],
-                    ["a","s","d","f","g","h","j","k","l"],
-                    ["z","x","c","v","b","n","m"]]
+            return layout.letters
         case .numbers:
             return [["1","2","3","4","5","6","7","8","9","0"],
                     ["-","/",":",";","(",")","$","&","@","\""],
@@ -131,7 +137,7 @@ struct AmberKeyboard: View {
                         }
                         // A hold is no way in to the accents with VoiceOver; they are the
                         // key's actions instead, and type the accented letter outright.
-                        .accents(Self.alternates(for: display(key))) { accent in
+                        .accents(alternates(for: display(key))) { accent in
                             lastTyped = accent
                             send(.char(accent))
                             if shifted && !capsLocked { shifted = false }
@@ -139,7 +145,9 @@ struct AmberKeyboard: View {
                     }
                     if index == 2 { backspaceKey }
                 }
-                .padding(.horizontal, index == 1 && plane == .letters ? 22 : 0)
+                // A middle row a key short of the longest is set in from both edges, as
+                // a typewriter's is.
+                .padding(.horizontal, index == 1 && plane == .letters && row.count < layout.columns ? 22 : 0)
             }
             bottomRow
         }
@@ -378,26 +386,16 @@ struct AmberKeyboard: View {
 
     private func display(_ key: String) -> String {
         guard plane == .letters, shifted || capsLocked else { return key }
-        return key.uppercased()
+        return layout.uppercased(key)
     }
 
     // MARK: - Accents
 
-    /// What a hold on a key offers, after the system keyboard's own English layout. The
-    /// key has already typed its own character by the time the popup is up — keys go on
-    /// touch down, so fast typing never comes out of order — and choosing one swaps it.
-    private static let alternates: [String: [String]] = [
-        "a": ["à", "á", "â", "ä", "æ", "ã", "å", "ā"],
-        "c": ["ç", "ć", "č"],
-        "e": ["è", "é", "ê", "ë", "ē", "ė", "ę"],
-        "i": ["î", "ï", "í", "ī", "į", "ì"],
-        "l": ["ł"],
-        "n": ["ñ", "ń"],
-        "o": ["ô", "ö", "ò", "ó", "œ", "ø", "ō", "õ"],
-        "s": ["ß", "ś", "š"],
-        "u": ["û", "ü", "ù", "ú", "ū"],
-        "y": ["ÿ"],
-        "z": ["ž", "ź", "ż"],
+    /// What a hold on a number or a mark offers, after the system keyboard's own. A
+    /// letter's accents are its language's, and come with the layout. The key has already
+    /// typed its own character by the time the popup is up — keys go on touch down, so
+    /// fast typing never comes out of order — and choosing one swaps it.
+    private static let marks: [String: [String]] = [
         "0": ["°"],
         "-": ["–", "—", "•"],
         "/": ["\\"],
@@ -411,16 +409,19 @@ struct AmberKeyboard: View {
         "%": ["‰"]
     ]
 
-    private static func alternates(for typed: String) -> [String] {
-        let lower = typed.lowercased()
-        guard let options = alternates[lower] else { return [] }
+    private func alternates(for typed: String) -> [String] {
+        let lower = layout.lowercased(typed)
+        guard let options = layout.accents[lower] ?? Self.marks[lower] else { return [] }
         guard typed != lower else { return options }
         // Capitals, where a letter has one of its own — ß does not.
-        return options.compactMap { $0.uppercased().count == 1 ? $0.uppercased() : nil }
+        return options.compactMap {
+            let capital = layout.uppercased($0)
+            return capital.count == 1 ? capital : nil
+        }
     }
 
     private func hold(for key: String) -> KeyHold? {
-        guard Self.alternates[key] != nil else { return nil }
+        guard layout.accents[key] != nil || Self.marks[key] != nil else { return nil }
         return KeyHold(
             begin: { keyFrame in openAccents(over: keyFrame) },
             move: { point in
@@ -440,7 +441,7 @@ struct AmberKeyboard: View {
 
     private func openAccents(over key: CGRect) {
         guard let typed = lastTyped else { return }
-        var options = Self.alternates(for: typed)
+        var options = alternates(for: typed)
         guard !options.isEmpty else { return }
 
         let inset: CGFloat = 4
