@@ -65,6 +65,8 @@ struct AmberKeyboard: View {
     /// so a hold on it offers its accents in the same case. Shift has let go by then.
     @State private var lastTyped: String?
     @State private var accents: AccentPopup?
+    /// The list of languages a hold on the globe opens.
+    @State private var languages: LanguagePopup?
     @StateObject private var dictation = AmberDictation()
     /// The languages on offer, and the one the board is in — which every field's board
     /// shares, and which is still the one it is in tomorrow.
@@ -226,6 +228,14 @@ struct AmberKeyboard: View {
             if let accents {
                 AccentPopupView(popup: accents, palette: amber)
                     .offset(x: accents.frame.minX, y: accents.frame.minY)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+        .overlay(alignment: .topLeading) {
+            if let languages {
+                LanguagePopupView(popup: languages, palette: amber)
+                    .offset(x: languages.frame.minX, y: languages.frame.minY)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
@@ -450,13 +460,19 @@ struct AmberKeyboard: View {
             .spoken(plane == .letters ? String(localized: "Numbers") : String(localized: "Letters"))
             // Only where there is somewhere to go: with one language, no key.
             if layouts.count > 1 {
+                // A tap goes on to the next language; a hold lists them all, to be slid
+                // to. So the tap waits for the finger to lift — it may be a hold yet.
                 AmberKeyCap(symbol: "globe", palette: amber, kind: .modifier,
-                            width: isNarrow ? footKeyWidth : 52) {
+                            width: isNarrow ? footKeyWidth : 52,
+                            hold: languageHold, actsOnRelease: true) {
                     let index = layouts.firstIndex { $0.id == layout.id } ?? 0
-                    language = layouts[(index + 1) % layouts.count].id
-                    plane = .letters
+                    choose(layouts[(index + 1) % layouts.count])
                 }
                 .spoken(String(localized: "Next keyboard"), value: layout.name)
+                // With VoiceOver the list is the key's actions, one to a language.
+                .accents(layouts.map(\.name)) { name in
+                    if let chosen = layouts.first(where: { $0.name == name }) { choose(chosen) }
+                }
             }
             if showsDotCom {
                 AmberKeyCap(label: ".", palette: amber, kind: .modifier,
@@ -487,6 +503,49 @@ struct AmberKeyboard: View {
     private func display(_ key: String) -> String {
         guard plane == .letters, shifted || capsLocked else { return key }
         return layout.shifted(key)
+    }
+
+    // MARK: - Languages
+
+    private func choose(_ layout: AmberKeyboardLayout) {
+        language = layout.id
+        plane = .letters
+        pieces = 0
+    }
+
+    private var languageHold: KeyHold {
+        KeyHold(
+            begin: { key in openLanguages(over: key) },
+            move: { point in
+                guard var popup = languages else { return }
+                popup.select(at: point)
+                if popup.selected != languages?.selected { languages = popup }
+            },
+            end: {
+                defer { languages = nil }
+                guard let popup = languages, layouts.indices.contains(popup.selected) else { return }
+                choose(layouts[popup.selected])
+            }
+        )
+    }
+
+    /// The list stands on the globe key and has only the board to stand in — the
+    /// keyboard's window ends where the board does — so past a handful of languages it
+    /// goes to a second column rather than off the top.
+    private func openLanguages(over key: CGRect) {
+        let inset: CGFloat = 4
+        let row: CGFloat = 36
+        let rows = max(1, min(layouts.count, Int((key.minY - 6 - inset * 2) / row)))
+        let columns = Int((Double(layouts.count) / Double(rows)).rounded(.up))
+        let cell = min(168, (boardWidth - 8 - inset * 2) / CGFloat(columns))
+        let size = CGSize(width: cell * CGFloat(columns) + inset * 2,
+                          height: row * CGFloat(rows) + inset * 2)
+        let x = max(4, min(key.minX - inset, boardWidth - 4 - size.width))
+        let y = max(2, key.minY - 4 - size.height)
+        languages = LanguagePopup(names: layouts.map(\.name),
+                                  frame: CGRect(origin: CGPoint(x: x, y: y), size: size),
+                                  rows: rows, cell: CGSize(width: cell, height: row), inset: inset,
+                                  selected: layouts.firstIndex { $0.id == layout.id } ?? 0)
     }
 
     // MARK: - Accents
@@ -628,6 +687,68 @@ private struct AccentPopupView: View {
     }
 }
 
+/// The list of languages shown over the held globe key, in columns read downward.
+struct LanguagePopup: Equatable {
+    var names: [String]
+    var frame: CGRect
+    var rows: Int
+    var cell: CGSize
+    var inset: CGFloat
+    /// Starts on the language the board is in, so letting go without going anywhere
+    /// changes nothing.
+    var selected: Int
+
+    /// The finger starts on the key, below the list, and chooses nothing until it is
+    /// on the list; once there, the nearest name to it is the one chosen.
+    mutating func select(at point: CGPoint) {
+        guard frame.insetBy(dx: -10, dy: -10).contains(point) else { return }
+        let column = max(0, Int((point.x - frame.minX - inset) / cell.width))
+        let row = min(max(0, Int((point.y - frame.minY - inset) / cell.height)), rows - 1)
+        selected = min(column * rows + row, names.count - 1)
+    }
+}
+
+private struct LanguagePopupView: View {
+    var popup: LanguagePopup
+    var palette: AmberPalette
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 0) {
+            ForEach(Array(stride(from: 0, to: popup.names.count, by: popup.rows)), id: \.self) { start in
+                VStack(spacing: 0) {
+                    ForEach(start..<min(start + popup.rows, popup.names.count), id: \.self) { index in
+                        let chosen = index == popup.selected
+                        Text(popup.names[index])
+                            .font(.system(size: 15, weight: chosen ? .semibold : .regular))
+                            .foregroundStyle(chosen ? palette.color(0.92) : palette.inkStrong)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                            .padding(.horizontal, 10)
+                            .frame(width: popup.cell.width, height: popup.cell.height, alignment: .leading)
+                            .background {
+                                if chosen {
+                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                        .fill(palette.color(0.30))
+                                }
+                            }
+                    }
+                }
+            }
+        }
+        .padding(popup.inset)
+        .frame(width: popup.frame.width, height: popup.frame.height, alignment: .topLeading)
+        .background {
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(palette.color(0.95))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .strokeBorder(palette.color(0.60, opacity: 0.6), lineWidth: 1)
+                }
+                .shadow(color: palette.color(0.2, opacity: 0.25), radius: 6, y: 2)
+        }
+    }
+}
+
 /// One key. Kinds differ only in where they sit on the ramp — never in hue.
 struct AmberKeyCap: View {
     enum Kind { case letter, modifier, space, go }
@@ -642,6 +763,10 @@ struct AmberKeyCap: View {
     /// What a long press does, for keys with accents. The tap still happens on touch
     /// down; the hold comes after it.
     var hold: KeyHold?
+    /// Whether the key waits for the finger to lift. A key goes on touch down so that
+    /// fast typing never comes out of order — but where a hold is a different thing to
+    /// do, not a refinement of the tap, the tap cannot already have happened.
+    var actsOnRelease = false
     var action: () -> Void
     /// What VoiceOver calls the key, where its face is a symbol or an abbreviation, and
     /// what state it is in — Shift on, or locked.
@@ -674,9 +799,11 @@ struct AmberKeyCap: View {
     }
 
     init(symbol: String, palette: AmberPalette, kind: Kind = .letter, width: CGFloat? = nil,
-         isActive: Bool = false, repeats: Bool = false, action: @escaping () -> Void) {
+         isActive: Bool = false, repeats: Bool = false, hold: KeyHold? = nil,
+         actsOnRelease: Bool = false, action: @escaping () -> Void) {
         self.label = nil; self.symbol = symbol; self.palette = palette; self.kind = kind
-        self.width = width; self.isActive = isActive; self.repeats = repeats; self.action = action
+        self.width = width; self.isActive = isActive; self.repeats = repeats; self.hold = hold
+        self.actsOnRelease = actsOnRelease; self.action = action
     }
 
     @State private var pressed = false
@@ -733,7 +860,7 @@ struct AmberKeyCap: View {
                         return
                     }
                     pressed = true
-                    action()
+                    if !actsOnRelease { action() }
                     if repeats { startRepeating() }
                     if let hold { startHolding(hold) }
                 }
@@ -745,6 +872,8 @@ struct AmberKeyCap: View {
                     if holding {
                         holding = false
                         hold?.end()
+                    } else if actsOnRelease {
+                        action()
                     }
                 }
         )
