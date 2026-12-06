@@ -927,10 +927,11 @@ private struct KeyPreviewBalloon: View {
     var body: some View {
         if let shown = preview.shown {
             let width = max(shown.key.width + 18, 48)
-            // It stands a little into the key, so the two read as one shape, and as
-            // tall as there is room for: over the top row that is the strip above it.
-            let bottom = shown.key.minY + 6
-            let height = min(58, bottom - 2)
+            // It stands a little into the key, so the two read as one shape. It is the
+            // same height on every row: over the top row, where the board ends before
+            // there is room for it, it stands further into the key instead of shorter.
+            let height: CGFloat = 58
+            let top = max(2, shown.key.minY + 6 - height)
             let x = max(3, min(shown.key.midX - width / 2, boardWidth - 3 - width))
             Text(shown.label)
                 .font(.system(size: shown.label.count > 1 ? 24 : 32))
@@ -948,7 +949,7 @@ private struct KeyPreviewBalloon: View {
                         }
                         .shadow(color: palette.color(0.2, opacity: 0.3), radius: 6, y: 2)
                 }
-                .offset(x: x, y: bottom - height)
+                .offset(x: x, y: top)
         }
     }
 }
