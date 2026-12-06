@@ -677,6 +677,16 @@
         }
       }
     },
+    "Chinese and Japanese": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中文與日文"
+          }
+        }
+      }
+    },
     "Choose Save to Evening Reader": {
       "localizations": {
         "zh-Hant": {
@@ -1023,6 +1033,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "每篇文章都是一則 Markdown 筆記，圖片與重點就放在旁邊，因此整個書庫可以直接當作 Obsidian 資料庫開啟。"
+          }
+        }
+      }
+    },
+    "Each key shows its letter above your finger as you press it, so you can see what you're typing.": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按下按鍵時，字母會顯示在手指上方，讓你看清楚正在輸入的內容。"
           }
         }
       }
@@ -2987,6 +3007,16 @@
         }
       }
     },
+    "The letter under your finger": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手指下的字母"
+          }
+        }
+      }
+    },
     "The microphone couldn’t be started.": {
       "localizations": {
         "zh-Hant": {
@@ -3223,6 +3253,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "排版"
+          }
+        }
+      }
+    },
+    "Type Traditional Chinese by Zhuyin and Japanese in romaji, choosing each word from the strip above the keys. A language's word list is downloaded once, on iOS 26 or later, and works offline from then on.": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以注音輸入繁體中文，以羅馬拼音輸入日文，並從按鍵上方的候選字列中選出每個字詞。每種語言的詞庫只需下載一次（需要 iOS 26 或以上版本），之後離線也能使用。"
           }
         }
       }
