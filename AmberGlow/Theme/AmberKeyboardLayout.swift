@@ -1,4 +1,4 @@
-import Foundation
+import UIKit
 
 /// What one language brings to the board: its rows of letters and what a hold on each
 /// offers. Everything else — the numbers and symbols, the edit strip, the bottom row —
@@ -27,11 +27,38 @@ struct AmberKeyboardLayout: Decodable, Equatable {
 
     // MARK: - Loading
 
-    static let english = load("en") ?? fallback
+    static let english = read("en") ?? fallback
 
-    /// The layout for a language, read from the bundle, or nil where the app has none
-    /// for it.
-    static func load(_ id: String) -> AmberKeyboardLayout? {
+    /// The layouts the board offers: one for each keyboard the reader has added in the
+    /// system's Settings that the app has a layout for, in their order. Nobody is asked
+    /// which languages they type in twice. With none of them known here, English.
+    @MainActor static func enabled() -> [AmberKeyboardLayout] {
+        var found: [AmberKeyboardLayout] = []
+        for mode in UITextInputMode.activeInputModes {
+            guard let tag = mode.primaryLanguage else { continue }
+            // The region's own layout where there is one — Canada types French on
+            // QWERTY — and the language's otherwise.
+            let language = Locale(identifier: tag).language.languageCode?.identifier ?? tag
+            guard let layout = named(tag) ?? named(language),
+                  !found.contains(where: { $0.id == layout.id }) else { continue }
+            found.append(layout)
+        }
+        return found.isEmpty ? [english] : found
+    }
+
+    /// The layout for a language tag, or nil where the app has none for it. Each file is
+    /// read once, the first time its language is asked for, and kept.
+    @MainActor static func named(_ tag: String) -> AmberKeyboardLayout? {
+        if tag == english.id { return english }
+        if let known = cache[tag] { return known }
+        let layout = read(tag)
+        cache[tag] = layout
+        return layout
+    }
+
+    @MainActor private static var cache: [String: AmberKeyboardLayout?] = [:]
+
+    private static func read(_ id: String) -> AmberKeyboardLayout? {
         guard let url = Bundle.main.url(forResource: "keyboard-\(id)", withExtension: "json"),
               let data = try? Data(contentsOf: url),
               let layout = try? JSONDecoder().decode(AmberKeyboardLayout.self, from: data),

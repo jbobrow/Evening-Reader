@@ -51,8 +51,6 @@ struct AmberKeyboard: View {
     /// itself from the inside feeds a layout change back into the layout being computed,
     /// which is enough to stop the input view being presented at all.
     var boardWidth: CGFloat
-    /// The language on the letters plane.
-    var layout: AmberKeyboardLayout = .english
     var onKey: (AmberKey) -> Void
 
     @State private var plane: Plane = .letters
@@ -63,6 +61,14 @@ struct AmberKeyboard: View {
     @State private var lastTyped: String?
     @State private var accents: AccentPopup?
     @StateObject private var dictation = AmberDictation()
+    /// The languages on offer, and the one the board is in — which every field's board
+    /// shares, and which is still the one it is in tomorrow.
+    @State private var layouts = AmberKeyboardLayout.enabled()
+    @AppStorage("keyboardLanguage") private var language = ""
+
+    private var layout: AmberKeyboardLayout {
+        layouts.first { $0.id == language } ?? layouts.first ?? .english
+    }
 
     /// The board's own coordinate space, which the keys report their holds in and the
     /// accent popup is laid out in.
@@ -166,6 +172,11 @@ struct AmberKeyboard: View {
         .coordinateSpace(name: Self.space)
         // Put away with the mic still open: there is no field left to type into.
         .onDisappear { dictation.cancel() }
+        // A keyboard added in Settings is on the board by the time the reader is back.
+        .onAppear { layouts = AmberKeyboardLayout.enabled() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
+            layouts = AmberKeyboardLayout.enabled()
+        }
         .background {
             ZStack {
                 amber.color(0.80)
@@ -361,13 +372,26 @@ struct AmberKeyboard: View {
                 send(.plane(plane))
             }
             .spoken(plane == .letters ? String(localized: "Numbers") : String(localized: "Letters"))
+            // Only where there is somewhere to go: with one language, no key.
+            if layouts.count > 1 {
+                AmberKeyCap(symbol: "globe", palette: amber, kind: .modifier,
+                            width: isNarrow ? keyWidth : 52) {
+                    let index = layouts.firstIndex { $0.id == layout.id } ?? 0
+                    language = layouts[(index + 1) % layouts.count].id
+                    plane = .letters
+                }
+                .spoken(String(localized: "Next keyboard"), value: layout.name)
+            }
             if showsDotCom {
                 AmberKeyCap(label: ".", palette: amber, kind: .modifier,
                             width: isNarrow ? keyWidth : 52) {
                     send(.char("."))
                 }
             }
-            AmberKeyCap(label: String(localized: "space"), palette: amber, kind: .space) { send(.space) }
+            // With more than one language the space bar says which the board is in.
+            AmberKeyCap(label: layouts.count > 1 ? layout.name : String(localized: "space"),
+                        palette: amber, kind: .space) { send(.space) }
+                .spoken(String(localized: "space"))
             if showsDotCom {
                 AmberKeyCap(label: ".com", palette: amber, kind: .modifier,
                             width: isNarrow ? 62 : 74) {
