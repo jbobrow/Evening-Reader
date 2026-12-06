@@ -60,7 +60,7 @@ struct RootView: View {
 
     @State private var selection: SavedArticle.ID?
     @State private var showLibrary = true
-    @State private var scope: Library.Scope = .unread
+    @State private var scope: Library.Scope = .all
     @State private var search = ""
     @State private var showAdd = false
     @State private var showHighlights = false
@@ -76,9 +76,18 @@ struct RootView: View {
     /// A site being added or changed.
     @State private var siteDraft: SiteDraft?
     /// Set when a file opened from outside the app (Files, Mail, another app's "Open
-    /// in…") turns out not to be a book Evening Reader can read — a lock the app cannot
-    /// open, or something that isn't an EPUB at all.
-    @State private var bookImportProblem: EpubGuard.Problem?
+    /// in…") turns out not to be a book or a PDF Evening Reader can read — a lock the app
+    /// cannot open, or something that isn't an EPUB or a PDF at all.
+    @State private var bookImportProblem: ImportProblem?
+
+    /// What to say about a file that could not be taken in.
+    private struct ImportProblem {
+        var title: String
+        var detail: String
+
+        init(_ problem: EpubGuard.Problem) { title = problem.title; detail = problem.detail }
+        init(_ problem: PDFFile.Problem) { title = problem.title; detail = problem.detail }
+    }
 
     /// Chrome hides on a tap so a page can be read with nothing else on the glass.
     @State private var chromeVisible = true
@@ -648,11 +657,11 @@ struct RootView: View {
     }
 
     /// amberglow://add?url=… and amberglow://read?url=… so Shortcuts can hand pages over
-    /// — or a book, handed over as a file URL by Files, Mail, or another app's "Open in
-    /// Evening Reader".
+    /// — or a book or a PDF, handed over as a file URL by Files, Mail, or another app's
+    /// "Open in Evening Reader".
     private func handle(_ url: URL) {
         if url.isFileURL {
-            importBookFile(at: url)
+            importFile(at: url)
             return
         }
         guard let comps = URLComponents(url: url, resolvingAgainstBaseURL: false),
@@ -664,16 +673,34 @@ struct RootView: View {
         }
     }
 
-    /// A book opened directly as a file, rather than shared as a link. Runs the same
-    /// guard the share extension runs — DRM and `.acsm` are refused here just as plainly
-    /// — then hands the rest of the work to `Library`, exactly as a book that arrived
-    /// through the share extension would.
-    private func importBookFile(at url: URL) {
+    /// A book or a PDF opened directly as a file, rather than shared as a link. Runs the
+    /// same guard the share extension runs — DRM, `.acsm` and a password-locked PDF are
+    /// refused here just as plainly — then hands the rest of the work to `Library`,
+    /// exactly as a file that arrived through the share extension would.
+    private func importFile(at url: URL) {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
 
+        if PDFFile.isPDF(url) {
+            switch PDFFile.article(for: url) {
+            case .success(let article): open(library.addFile(article, from: url))
+            case .failure(let problem): bookImportProblem = ImportProblem(problem)
+            }
+        } else {
+            importBook(at: url)
+        }
+
+        // iOS copies a file opened this way into the app's own sandbox (Documents/Inbox)
+        // unless it stayed in place at its owner's — the library's own copy lives in its
+        // folder now, so the Inbox copy is only ever debris.
+        if url.path.contains("/Inbox/") {
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
+    private func importBook(at url: URL) {
         guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else {
-            bookImportProblem = .notAnEpub
+            bookImportProblem = ImportProblem(.notAnEpub)
             return
         }
 
@@ -684,19 +711,11 @@ struct RootView: View {
                                        title: package.title, state: .pending)
             article.byline = package.creator
             article.siteName = package.publisher
-            let resolved = library.addBookFile(article, from: url)
-            open(resolved)
+            open(library.addFile(article, from: url))
         } catch let failure as EpubInspector.Failure {
-            bookImportProblem = failure.problem
+            bookImportProblem = ImportProblem(failure.problem)
         } catch {
-            bookImportProblem = .notAnEpub
-        }
-
-        // iOS copies a file opened this way into the app's own sandbox (Documents/Inbox)
-        // unless it stayed in place at its owner's — the book's own copy lives in the
-        // library folder now, so the Inbox copy is only ever debris.
-        if url.path.contains("/Inbox/") {
-            try? FileManager.default.removeItem(at: url)
+            bookImportProblem = ImportProblem(.notAnEpub)
         }
     }
 }

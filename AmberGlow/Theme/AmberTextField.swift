@@ -18,6 +18,9 @@ struct AmberTextField: UIViewRepresentable {
     var goLabel: String = String(localized: "Go")
     var monospaced: Bool = false
     var fontSize: CGFloat = 16
+    /// A search field's prompt is the only label it has, so it is set a step darker
+    /// than the hint in a field that has a caption over it.
+    var strongPlaceholder: Bool = false
     var onSubmit: () -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -104,7 +107,8 @@ struct AmberTextField: UIViewRepresentable {
         field.tintColor = UIColor(palette.inkStrong)
         field.attributedPlaceholder = NSAttributedString(
             string: placeholder,
-            attributes: [.foregroundColor: UIColor(palette.inkFaint), .font: font]
+            attributes: [.foregroundColor: UIColor(strongPlaceholder ? palette.inkMuted : palette.inkFaint),
+                         .font: font]
         )
     }
 

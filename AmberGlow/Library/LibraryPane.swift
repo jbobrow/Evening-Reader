@@ -14,6 +14,8 @@ struct LibraryPane: View {
     @Binding var selection: SavedArticle.ID?
 
     var onAdd: () -> Void
+    /// Everything marked, across the library — the same page the front page opens.
+    var onHighlights: () -> Void
     /// Back to the front page this list was pushed in over.
     var onBack: () -> Void
     var onOpened: () -> Void
@@ -46,6 +48,7 @@ struct LibraryPane: View {
         // Folded shut, the buttons stand in the camera band — see `CameraStrip`.
         .cameraStripRail(clearance: furniture) {
             AmberIconButton(symbol: "chevron.left", action: onBack)
+            AmberIconButton(symbol: "highlighter", action: onHighlights)
             AmberIconButton(symbol: "plus", action: onAdd)
         }
         .modifier(AmberFullScreenPresentation(isPresented: $showSavingGuide) {
@@ -74,7 +77,10 @@ struct LibraryPane: View {
             .accessibilityAddTraits(.isHeader)
             .padding(.leading, controlsTrailing || controlsRailed ? 10 : 4)
             Spacer()
-            if !controlsRailed { AmberIconButton(symbol: "plus", action: onAdd) }
+            if !controlsRailed {
+                AmberIconButton(symbol: "highlighter", action: onHighlights)
+                AmberIconButton(symbol: "plus", action: onAdd)
+            }
             if controlsTrailing {
                 AmberIconButton(symbol: "chevron.left", action: onBack)
                 CameraStripCollapse()
@@ -92,7 +98,7 @@ struct LibraryPane: View {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
                     .scaledFont(size: 13)
-                    .foregroundStyle(amber.inkFaint)
+                    .foregroundStyle(amber.inkMuted)
                     .accessibilityHidden(true)
                 AmberTextField(text: $search,
                                isFocused: $searchFocused,
@@ -101,13 +107,14 @@ struct LibraryPane: View {
                                showsTexture: settings.showTexture,
                                goLabel: String(localized: "Done"),
                                fontSize: 14,
+                               strongPlaceholder: true,
                                onSubmit: {})
                     .frame(minHeight: 19)
                 if !search.isEmpty {
                     Button { search = "" } label: {
                         Image(systemName: "xmark.circle.fill")
                             .scaledFont(size: 13)
-                            .foregroundStyle(amber.inkFaint)
+                            .foregroundStyle(amber.inkMuted)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Clear text")
@@ -117,9 +124,9 @@ struct LibraryPane: View {
             .padding(.vertical, 8)
             .background(
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(amber.color(0.78))
+                    .fill(amber.searchWell)
                     .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .strokeBorder(amber.rule, lineWidth: 1))
+                        .strokeBorder(amber.searchRule, lineWidth: 1))
             )
 
             AmberSegmented(selection: $scope, options: Library.Scope.allCases, label: \.label)
@@ -235,9 +242,9 @@ struct LibraryPane: View {
                 library.retry(item)
             })
         }
-        // A book's `url` is a synthetic identity, not an address — nothing anyone would
-        // want on the clipboard.
-        if !item.isBook {
+        // A book's `url` is a synthetic identity, not an address, and so is that of a
+        // PDF that came in as a file — nothing anyone would want on the clipboard.
+        if item.hasWebAddress {
             items.append(AmberMenuItem(title: String(localized: "Copy Link"), symbol: "link") {
                 UIPasteboard.general.url = item.url
             })

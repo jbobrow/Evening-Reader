@@ -27,7 +27,8 @@
 			<!-- A predicate rather than the simpler dictionary form, so an EPUB file can
 			     be added to what activates this extension without also accepting every
 			     other kind of file. The web-page and plain-text branches are exactly what
-			     the dictionary rule above expressed; the third branch is new. -->
+			     the dictionary rule above expressed; the third branch is the book, and
+			     the fourth a PDF. -->
 			<key>NSExtensionActivationRule</key>
 			<string>
 				SUBQUERY (
@@ -48,6 +49,13 @@
 					extensionItems, $item,
 					SUBQUERY ($item.attachments, $attachment,
 						ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "org.idpf.epub-container"
+					).@count == $item.attachments.@count
+				).@count == extensionItems.@count
+				OR
+				SUBQUERY (
+					extensionItems, $item,
+					SUBQUERY ($item.attachments, $attachment,
+						ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "com.adobe.pdf"
 					).@count == $item.attachments.@count
 				).@count == extensionItems.@count
 			</string>

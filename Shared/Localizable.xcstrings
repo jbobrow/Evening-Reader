@@ -847,6 +847,16 @@
         }
       }
     },
+    "Couldn't save that PDF.": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法儲存該 PDF。"
+          }
+        }
+      }
+    },
     "Couldn't save that book.": {
       "localizations": {
         "zh-Hant": {
@@ -993,6 +1003,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "編輯網站"
+          }
+        }
+      }
+    },
+    "Evening Reader can't open a PDF that asks for a password. Save a copy without one from the app it came from, and share that instead.": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Evening Reader 無法打開需要密碼的 PDF。請在原本的 App 中儲存一份不含密碼的副本，再分享該副本。"
           }
         }
       }
@@ -1203,6 +1223,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "這篇文章的重點"
+          }
+        }
+      }
+    },
+    "Highlights, from the Library": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "從書庫查看重點"
           }
         }
       }
@@ -1907,6 +1937,26 @@
         }
       }
     },
+    "PDF": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PDF"
+          }
+        }
+      }
+    },
+    "PDFs from Files": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "從「檔案」加入 PDF"
+          }
+        }
+      }
+    },
     "Page %lld": {
       "localizations": {
         "zh-Hant": {
@@ -2417,6 +2467,16 @@
         }
       }
     },
+    "Share a PDF from Files, Mail or any other app and choose Evening Reader, as you would a book. One with an outline gets a contents list in the reader.": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "從「檔案」、「郵件」或其他 App 分享 PDF，然後選擇 Evening Reader，就像分享書籍一樣。附有大綱的 PDF 在閱讀時會有目錄。"
+          }
+        }
+      }
+    },
     "Share this app": {
       "localizations": {
         "zh-Hant": {
@@ -2697,6 +2757,16 @@
         }
       }
     },
+    "That doesn't look like a PDF.": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這看起來不像是 PDF。"
+          }
+        }
+      }
+    },
     "That doesn't look like a book Evening Reader can open.": {
       "localizations": {
         "zh-Hant": {
@@ -2743,6 +2813,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "內容超過裝置上模型一次能處理的長度，請試試較短的段落。"
+          }
+        }
+      }
+    },
+    "The Library opens on All, with every highlight a tap away at the top.": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "書庫會先顯示「全部」，頂端輕點一下即可查看所有重點。"
           }
         }
       }
@@ -2897,6 +2977,26 @@
         }
       }
     },
+    "This PDF couldn't be opened.": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法打開這份 PDF。"
+          }
+        }
+      }
+    },
+    "This PDF is locked with a password.": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這份 PDF 已用密碼上鎖。"
+          }
+        }
+      }
+    },
     "This book couldn't be opened.": {
       "localizations": {
         "zh-Hant": {
@@ -2943,6 +3043,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "這部裝置不支援 Apple Intelligence。"
+          }
+        }
+      }
+    },
+    "This file isn't something Evening Reader knows how to open as a PDF.": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Evening Reader 無法將這個檔案當作 PDF 打開。"
           }
         }
       }

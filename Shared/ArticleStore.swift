@@ -1201,13 +1201,13 @@ final class ArticleStore {
         }
     }
 
-    /// Copies a book's file into its folder. A copy rather than a `Data` round trip: a
+    /// Copies a book's file, or a PDF's, into its folder. A copy rather than a `Data` round trip: a
     /// share extension lives in a tight memory budget and an illustrated book is tens of
     /// megabytes, so the bytes should move once, on disk, and never sit fully in memory.
     @discardableResult
     func adoptDocument(from fileURL: URL, for article: SavedArticle) -> Bool {
         let dir = folder(for: article)
-        let destination = dir.appendingPathComponent(Self.bookName)
+        let destination = dir.appendingPathComponent(article.isPDF ? Self.documentName : Self.bookName)
         do {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             if FileManager.default.fileExists(atPath: destination.path) {

@@ -54,6 +54,7 @@ struct HomePane: View {
                     search: $search,
                     selection: $selection,
                     onAdd: onAdd,
+                    onHighlights: onHighlights,
                     onBack: { withAnimation(.drawer) { showingList = false } },
                     onOpened: onOpened,
                     onRequestDelete: onRequestDelete
@@ -355,10 +356,10 @@ struct HomePane: View {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
                     .scaledFont(size: 13)
-                    .foregroundStyle(amber.inkFaint)
+                    .foregroundStyle(amber.inkMuted)
                 Text("Search your library or the web")
                     .scaledFont(size: 14)
-                    .foregroundStyle(amber.inkFaint)
+                    .foregroundStyle(amber.inkMuted)
                     .frame(minHeight: 19)
                 Spacer()
             }
@@ -366,9 +367,9 @@ struct HomePane: View {
             .padding(.vertical, 8)
             .background(
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(amber.color(0.78))
+                    .fill(amber.searchWell)
                     .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .strokeBorder(amber.rule, lineWidth: 1))
+                        .strokeBorder(amber.searchRule, lineWidth: 1))
             )
             .contentShape(Rectangle())
         }
@@ -391,7 +392,7 @@ struct HomePane: View {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
                     .scaledFont(size: 13)
-                    .foregroundStyle(amber.inkFaint)
+                    .foregroundStyle(amber.inkMuted)
                     .accessibilityHidden(true)
                 AmberTextField(text: $query,
                                isFocused: $queryFocused,
@@ -400,13 +401,14 @@ struct HomePane: View {
                                showsTexture: settings.showTexture,
                                goLabel: String(localized: "Go"),
                                fontSize: 14,
+                               strongPlaceholder: true,
                                onSubmit: submitQuery)
                     .frame(minHeight: 19)
                 if !query.isEmpty {
                     Button { query = "" } label: {
                         Image(systemName: "xmark.circle.fill")
                             .scaledFont(size: 13)
-                            .foregroundStyle(amber.inkFaint)
+                            .foregroundStyle(amber.inkMuted)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Clear text")
@@ -416,7 +418,7 @@ struct HomePane: View {
             .padding(.vertical, 8)
             .background(
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(amber.color(0.78))
+                    .fill(amber.searchWell)
                     .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous)
                         .strokeBorder(amber.color(0.34), lineWidth: 1))
             )

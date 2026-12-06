@@ -29,6 +29,14 @@ struct WhatsNew: Identifiable {
     /// nothing. A point release's entry carries the news of the earlier releases of its
     /// minor version; see `gathered`.
     static let releases: [WhatsNew] = [
+        WhatsNew(version: "1.3.2", items: [
+            Item(symbol: "doc.richtext",
+                 title: String(localized: "PDFs from Files"),
+                 body: String(localized: "Share a PDF from Files, Mail or any other app and choose Evening Reader, as you would a book. One with an outline gets a contents list in the reader.")),
+            Item(symbol: "highlighter",
+                 title: String(localized: "Highlights, from the Library"),
+                 body: String(localized: "The Library opens on All, with every highlight a tap away at the top.")),
+        ]),
         WhatsNew(version: "1.3", items: [
             Item(symbol: "accessibility",
                  title: String(localized: "VoiceOver throughout"),

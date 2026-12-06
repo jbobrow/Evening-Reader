@@ -128,7 +128,7 @@ struct HighlightsSheet: View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
                 .scaledFont(size: 13)
-                .foregroundStyle(amber.inkFaint)
+                .foregroundStyle(amber.inkMuted)
                 .accessibilityHidden(true)
             AmberTextField(text: $search,
                            isFocused: $searchFocused,
@@ -137,13 +137,14 @@ struct HighlightsSheet: View {
                            showsTexture: settings.showTexture,
                            goLabel: String(localized: "Done"),
                            fontSize: 14,
+                           strongPlaceholder: true,
                            onSubmit: { searchFocused = false })
                 .frame(minHeight: 19)
             if !search.isEmpty {
                 Button { search = "" } label: {
                     Image(systemName: "xmark.circle.fill")
                         .scaledFont(size: 13)
-                        .foregroundStyle(amber.inkFaint)
+                        .foregroundStyle(amber.inkMuted)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Clear search")
@@ -153,9 +154,9 @@ struct HighlightsSheet: View {
         .padding(.vertical, 8)
         .background(
             RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .fill(amber.color(0.78))
+                .fill(amber.searchWell)
                 .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .strokeBorder(amber.rule, lineWidth: 1))
+                    .strokeBorder(amber.searchRule, lineWidth: 1))
         )
         .frame(maxWidth: measure)
         .frame(maxWidth: .infinity)
@@ -206,10 +207,13 @@ struct HighlightsSheet: View {
 
     private func sectionHeader(_ group: Group) -> some View {
         HStack(spacing: 6) {
+            // What the passages below came out of, and the way back to it by eye: set
+            // in the page's own ink and face, not the caption grey of the count.
             Text(group.article.displayTitle)
-                .scaledFont(size: 12, weight: .semibold)
+                .scaledFont(size: 14, weight: .semibold, design: .serif)
+                .tracking(0)
                 .lineLimit(1)
-                .inkStyle(amber.inkFaint, emojiIn: group.article.displayTitle)
+                .inkStyle(amber.inkStrong, emojiIn: group.article.displayTitle)
             Text("·").accessibilityHidden(true)
             // A bare number is clear enough under a title on the glass; read out, it
             // needs its noun.

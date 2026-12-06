@@ -50,10 +50,13 @@ final class ShareViewController: UIViewController {
     }
 
     /// What was actually handed over: a web page (the extension's original and still
-    /// primary job), or a book file, now that the activation rule accepts one.
+    /// primary job), or a book or PDF file, now that the activation rule accepts them.
     private enum Shared {
         case link(URL, title: String?)
         case book(URL)   // a temporary file URL; read before this run ends
+        /// A PDF as a file: the same kind of temporary URL, what the file was called,
+        /// and the address it came from when the app sharing it gave that too.
+        case pdf(URL, name: String?, source: URL?)
     }
 
     private func save() async {
@@ -68,6 +71,30 @@ final class ShareViewController: UIViewController {
             saveLink(url, title: title)
         case .book(let fileURL):
             await saveBook(fileURL)
+        case .pdf(let fileURL, let name, let source):
+            savePDF(fileURL, name: name, source: source)
+        }
+    }
+
+    /// A PDF needs no unpacking, so all that is left for the app is its note. The file
+    /// is checked here — that it opens, and without a password — and copied on disk.
+    private func savePDF(_ fileURL: URL, name: String?, source: URL?) {
+        switch PDFFile.article(for: fileURL, name: name, source: source) {
+        case .success(let article):
+            let store = ArticleStore.shared
+            // Shared before and still waiting in the app group: `append` keeps that one,
+            // so the file goes into its folder rather than a second one's.
+            let kept = store.append(article).first { $0.url == article.url } ?? article
+            guard store.adoptDocument(from: fileURL, for: kept) else {
+                phase = .failed(String(localized: "Couldn't save that PDF."))
+                finish(after: 1.6)
+                return
+            }
+            phase = .saved(kept.title)
+            finish(after: 1.1)
+        case .failure(let problem):
+            phase = .failed(problem.title, detail: problem.detail)
+            finish(after: 3.2)
         }
     }
 
@@ -136,6 +163,13 @@ final class ShareViewController: UIViewController {
                 }
             }
             for provider in item.attachments ?? [] {
+                if provider.hasItemConformingToTypeIdentifier(UTType.pdf.identifier),
+                   let fileURL = await Self.loadFile(provider, type: UTType.pdf) {
+                    return .pdf(fileURL, name: provider.suggestedName,
+                                source: await Self.webAddress(in: item))
+                }
+            }
+            for provider in item.attachments ?? [] {
                 if provider.hasItemConformingToTypeIdentifier(UTType.url.identifier),
                    let url = try? await provider.loadItem(forTypeIdentifier: UTType.url.identifier) as? URL,
                    url.scheme?.hasPrefix("http") == true {
@@ -161,10 +195,13 @@ final class ShareViewController: UIViewController {
         await withCheckedContinuation { continuation in
             provider.loadFileRepresentation(forTypeIdentifier: type.identifier) { url, _ in
                 guard let url else { continuation.resume(returning: nil); return }
-                let destination = FileManager.default.temporaryDirectory
-                    .appendingPathComponent(UUID().uuidString)
-                    .appendingPathExtension(url.pathExtension)
+                // In a folder of its own, under the name it came with: that name is the
+                // only title a PDF with none of its own has.
+                let folder = FileManager.default.temporaryDirectory
+                    .appendingPathComponent(UUID().uuidString, isDirectory: true)
+                let destination = folder.appendingPathComponent(url.lastPathComponent)
                 do {
+                    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                     try FileManager.default.copyItem(at: url, to: destination)
                     continuation.resume(returning: destination)
                 } catch {
@@ -172,6 +209,16 @@ final class ShareViewController: UIViewController {
                 }
             }
         }
+    }
+
+    /// The address that came along with a file, if the app sharing it gave one.
+    private static func webAddress(in item: NSExtensionItem) async -> URL? {
+        for provider in item.attachments ?? []
+        where provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
+            if let url = try? await provider.loadItem(forTypeIdentifier: UTType.url.identifier) as? URL,
+               url.scheme?.hasPrefix("http") == true { return url }
+        }
+        return nil
     }
 
     private static func firstLink(in text: String) -> URL? {

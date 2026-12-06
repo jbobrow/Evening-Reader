@@ -109,6 +109,10 @@ struct AmberPalette: Equatable {
     var inkFaint: Color { color(faintLevel) }  // tertiary text, disabled
     var rule: Color { color(ruleLevel) }       // hairlines
     var fill: Color { color(0.76) }          // control tracks
+    /// A search field: a well a little brighter than the page, so what is typed in it
+    /// has more under it, drawn round with a line that can be seen as an edge.
+    var searchWell: Color { color(0.93) }
+    var searchRule: Color { color(faintLevel) }
     var fillActive: Color { color(0.18) }    // selected control
 
     var pageHex: String { hex(0.88) }

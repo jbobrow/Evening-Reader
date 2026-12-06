@@ -588,7 +588,12 @@ struct DetailPane: View {
         // that means something instead: its contents.
         if article.isBook {
             AmberIconButton(symbol: "list.bullet") { showContents = true }
-        } else {
+        } else if article.isPDF, !chapters.isEmpty {
+            // A PDF with an outline of its own has contents too.
+            AmberIconButton(symbol: "list.bullet") { showContents = true }
+        }
+        if !article.isBook, article.hasWebAddress {
+            // A PDF that came in as a file has no page to go to either.
             AmberIconButton(symbol: "globe") { onOpenLink(article.url) }
         }
         AmberIconButton(symbol: article.isArchived ? "tray.and.arrow.up" : "archivebox") {
@@ -642,7 +647,24 @@ struct DetailPane: View {
                                   pager: pdfPager)
                         .id(article.id)
                         .accessibilitySortPriority(1)
-                        .task(id: article.id) { liveProgress = article.lastScroll }
+                        .task(id: article.id) {
+                            liveProgress = article.lastScroll
+                            // The outline is read off this thread: a long PDF is a
+                            // long file to open a second time.
+                            chapters = []
+                            let fileURL = library.documentURL(for: article)
+                            let found = await Task.detached(priority: .utility) {
+                                PDFFile.contents(of: fileURL)
+                            }.value
+                            if !Task.isCancelled { chapters = found }
+                        }
+                        .modifier(AddLinkPresentation(isCompact: isCompact, isPresented: $showContents) {
+                            ContentsSheet(article: article, chapters: chapters,
+                                          currentAnchor: PDFFile.currentAnchor(in: chapters, at: page - 1)) { chapter in
+                                guard let index = PDFFile.pageIndex(of: chapter) else { return }
+                                pdfPager.reveal(pageIndex: index)
+                            }
+                        })
                         // The app's own callout, over a PDF as over an article.
                         .overlay {
                             GeometryReader { geo in
@@ -697,6 +719,15 @@ struct DetailPane: View {
 
         case .pending:
             settingType(for: article)
+
+        case .failed where article.isPDF && !article.hasWebAddress:
+            // Came in as a file, so there is no page to offer in the browser instead.
+            message(icon: "text.badge.xmark",
+                    title: String(localized: "This PDF couldn't be opened."),
+                    detail: library.lastError ?? String(localized: "Something about this file's contents wasn't readable.")) {
+                Button("Try again") { library.retry(article) }
+                    .buttonStyle(AmberButtonStyle(kind: .solid))
+            }
 
         case .failed where article.isBook:
             message(icon: "text.badge.xmark",
