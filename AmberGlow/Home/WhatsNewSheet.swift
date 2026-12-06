@@ -30,6 +30,12 @@ struct WhatsNew: Identifiable {
     /// minor version; see `gathered`.
     static let releases: [WhatsNew] = [
         WhatsNew(version: "1.4", items: [
+            Item(symbol: "doc.richtext",
+                 title: String(localized: "PDFs from Files"),
+                 body: String(localized: "Share a PDF from Files, Mail or any other app and choose Evening Reader, as you would a book. One with an outline gets a contents list in the reader.")),
+            Item(symbol: "highlighter",
+                 title: String(localized: "Highlights, from the Library"),
+                 body: String(localized: "The Library opens on All, with every highlight a tap away at the top.")),
             Item(symbol: "globe",
                  title: String(localized: "The keyboard, in your languages"),
                  body: String(localized: "The amber keyboard now types in more than fifty languages, from Français and Русский to हिन्दी, ไทย and 한국어. It offers the ones you've added in Settings: tap the globe to go to the next, or hold it to choose. Dictation listens in the language you're typing.")),
@@ -39,12 +45,6 @@ struct WhatsNew: Identifiable {
             Item(symbol: "character.magnify",
                  title: String(localized: "The letter under your finger"),
                  body: String(localized: "Each key shows its letter above your finger as you press it, so you can see what you're typing.")),
-            Item(symbol: "doc.richtext",
-                 title: String(localized: "PDFs from Files"),
-                 body: String(localized: "Share a PDF from Files, Mail or any other app and choose Evening Reader, as you would a book. One with an outline gets a contents list in the reader.")),
-            Item(symbol: "highlighter",
-                 title: String(localized: "Highlights, from the Library"),
-                 body: String(localized: "The Library opens on All, with every highlight a tap away at the top.")),
         ]),
         WhatsNew(version: "1.3", items: [
             Item(symbol: "accessibility",
