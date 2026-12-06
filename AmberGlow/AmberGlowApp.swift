@@ -213,6 +213,18 @@ struct RootView: View {
                     // the paper, so it is wherever the paper ends. It is the page's own
                     // paper: the drawer is told apart by its edge and the dimmed page
                     // beside it, not by a darker shade.
+                    //
+                    // The paper itself takes no touches, so behind everything on the
+                    // drawer there is something that does: without it a tap on a bare
+                    // part of the drawer — its title, the space around a row — went
+                    // through to the dimmed page behind, and that is the tap that puts
+                    // the drawer away.
+                    .background {
+                        Color.clear
+                            .contentShape(Rectangle())
+                            .onTapGesture { }
+                            .ignoresSafeArea()
+                    }
                     .background {
                         GlowSurface()
                             .overlay(alignment: .trailing) { amber.rule.frame(width: 1) }
