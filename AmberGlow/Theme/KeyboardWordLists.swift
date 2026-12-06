@@ -1,5 +1,6 @@
 import BackgroundAssets
 import Foundation
+import os
 import System
 
 /// The word lists the keyboard chooses from, for the languages that are typed by sound
@@ -45,6 +46,10 @@ final class KeyboardWordLists: ObservableObject {
     ]
 
     @Published private(set) var states: [String: State] = [:]
+
+    /// Why a list did not come, for whoever is reading the console: the strip only says
+    /// that it did not.
+    private static let log = Logger(subsystem: "com.jonbobrow.AmberGlow", category: "WordLists")
 
     func state(of name: String) -> State { states[name] ?? .absent }
 
@@ -93,12 +98,14 @@ final class KeyboardWordLists: ObservableObject {
                 try await AssetPackManager.shared.ensureLocalAvailability(of: pack)
             }
             guard let data = localData(for: list) else {
+                Self.log.error("\(name, privacy: .public): downloaded, but its files could not be read")
                 states[name] = .failed
                 return
             }
             list.install(data)
             states[name] = .ready
         } catch {
+            Self.log.error("\(name, privacy: .public): \(String(describing: error), privacy: .public)")
             states[name] = .failed
         }
     }
