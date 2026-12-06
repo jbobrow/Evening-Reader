@@ -30,9 +30,6 @@ struct AboutPage: View {
                         whatsNew = latest
                     }
                 }
-                if let review = AboutApp.eveningReaderReview {
-                    AboutLink(title: String(localized: "Rate this app"), systemImage: "star", url: review)
-                }
             }
                 .frame(maxWidth: measure)
                 .frame(maxWidth: .infinity)
@@ -87,10 +84,9 @@ extension AboutApp {
         description: String(localized: "Save articles, books and PDFs, then read them on a single warm glow you set yourself. Offline, in your own iCloud folders, for the last hour of the day."),
         website: URL(string: "https://eveningreader.jonbobrow.com"),
         support: URL(string: "https://eveningreader.jonbobrow.com/support.html"),
-        privacy: URL(string: "https://eveningreader.jonbobrow.com/privacy.html"))
-
-    /// Where a review is written: the app's App Store page, opened on the review. Given
-    /// as a row of this app's own rather than through `appStoreID`, which would bring
-    /// "Share this app" with it — and the system's share sheet, in the system's colours.
-    static let eveningReaderReview = URL(string: "https://apps.apple.com/app/id6806076273?action=write-review")
+        privacy: URL(string: "https://eveningreader.jonbobrow.com/privacy.html"),
+        // Brings "Share this app" and "Rate this app". Sharing goes through the
+        // system's share sheet, in the system's colours: the one place that is asked
+        // for, since where a link is sent is the system's to offer.
+        appStoreID: "6806076273")
 }
