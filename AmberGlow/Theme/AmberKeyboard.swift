@@ -199,7 +199,12 @@ struct AmberKeyboard: View {
         guard plane == .letters, index < layout.letters.count - 1 else { return 0 }
         let short = layout.columns - row.count
         guard short > 1 else { return short == 1 ? 22 : 0 }
-        return CGFloat(short) * (keyWidth + gap) / 2
+        // A row three or more short has room to spare, and the scripts that have such
+        // rows have the widest letters — a Tamil vowel sign is drawn beside the dotted
+        // circle it would sit by — so its keys take some of the room.
+        let count = CGFloat(row.count)
+        let width = short > 2 ? min(keyWidth * 1.4, (rowWidth - (count - 1) * gap) / count) : keyWidth
+        return max(0, (rowWidth - count * width - (count - 1) * gap) / 2)
     }
 
     var body: some View {
@@ -865,6 +870,11 @@ struct AmberKeyCap: View {
                     .font(.system(size: label.count > 1 ? 14 : 21,
                                   weight: label.count > 1 ? .medium : .regular))
                     .foregroundStyle(ink)
+                    // No letter is cut off by its key: one too wide for it is drawn
+                    // smaller, as far as it needs to be.
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    .padding(.horizontal, 2)
             } else if let symbol {
                 Image(systemName: symbol)
                     .font(.system(size: 17, weight: .medium))
