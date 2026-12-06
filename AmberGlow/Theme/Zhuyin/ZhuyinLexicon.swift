@@ -13,7 +13,7 @@ import Foundation
 /// actually looked up. It comes as an asset pack rather than in the app, fetched once
 /// for readers of Traditional Chinese and kept: after that the board types offline like
 /// everything else here.
-final class ZhuyinLexicon: @unchecked Sendable {
+final class ReadingLexicon: @unchecked Sendable {
     struct Entry: Equatable {
         var value: String
         var score: Double
@@ -21,7 +21,10 @@ final class ZhuyinLexicon: @unchecked Sendable {
 
     /// The list in use. Empty until its asset pack is on the device — see
     /// `KeyboardWordLists`, which sets it when the file arrives.
-    nonisolated(unsafe) static var shared = ZhuyinLexicon(data: Data())
+    nonisolated(unsafe) static var shared = ReadingLexicon(data: Data())
+    /// The same kind of list for Japanese, keyed by reading in hiragana: built by
+    /// `Tools/japanese-lexicon.py`, and likewise empty until its pack arrives.
+    nonisolated(unsafe) static var japanese = ReadingLexicon(data: Data())
 
     private let data: Data
     /// Where each line starts. One more than there are lines, so the last line's end is known.
@@ -35,7 +38,7 @@ final class ZhuyinLexicon: @unchecked Sendable {
         }
         self.data = data
         var starts = [0]
-        starts.reserveCapacity(140_000)
+        starts.reserveCapacity(data.count / 40)
         data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
             guard let base = raw.baseAddress else { return }
             var offset = 0
@@ -114,3 +117,6 @@ final class ZhuyinLexicon: @unchecked Sendable {
         }
     }
 }
+
+/// Zhuyin's list, under the name it has always had.
+typealias ZhuyinLexicon = ReadingLexicon

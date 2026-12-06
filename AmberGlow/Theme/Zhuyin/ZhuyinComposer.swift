@@ -8,7 +8,7 @@ import Combine
 /// the board's own strip instead of as marked text in the field, which is how it can
 /// work the same in the app's fields and in a web page's, and stay on the ramp.
 @MainActor
-final class ZhuyinComposer: ObservableObject {
+final class ZhuyinComposer: ObservableObject, CandidateComposing {
     /// A syllable that has its tone, as the lexicon spells it: `ㄓㄨㄥˋ`. First tone is
     /// no mark at all.
     @Published private(set) var syllables: [String] = []
@@ -18,11 +18,7 @@ final class ZhuyinComposer: ObservableObject {
     /// syllables can be written as — longest stretch first.
     @Published private(set) var candidates: [Candidate] = []
 
-    struct Candidate: Hashable {
-        var value: String
-        /// How many leading syllables choosing it uses up.
-        var span: Int
-    }
+    typealias Candidate = ComposerCandidate
 
     struct Syllable: Equatable {
         var initial: Character?
@@ -61,6 +57,7 @@ final class ZhuyinComposer: ObservableObject {
     private let memory = ZhuyinMemory()
 
     var isComposing: Bool { !syllables.isEmpty || !pending.isEmpty }
+    var trailing: String { pending.text }
 
     // MARK: - Typing
 

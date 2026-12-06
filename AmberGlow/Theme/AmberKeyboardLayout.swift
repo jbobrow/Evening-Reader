@@ -23,8 +23,9 @@ struct AmberKeyboardLayout: Decodable, Equatable {
     /// own — Arabic's comma and question mark face the other way.
     var marks: [String]?
     /// How keys join into letters, for a script that is typed in pieces: "hangul" builds
-    /// syllables from jamo, "telex" puts Vietnamese's marks on with letter keys, and "zhuyin" spells Chinese
-    /// by its sounds into the board's strip, to be chosen from there.
+    /// syllables from jamo, "telex" puts Vietnamese's marks on with letter keys, and "zhuyin" and "romaji"
+    /// spell Chinese and Japanese by their sounds into the board's strip, to be chosen
+    /// from there.
     var compose: String?
     /// The word list its keys are chosen from, where it has one — by its name in
     /// `KeyboardWordLists`. It is fetched when the language is first found wanted.
@@ -65,15 +66,17 @@ struct AmberKeyboardLayout: Decodable, Equatable {
                   !found.contains(where: { $0.id == layout.id }) else { continue }
             found.append(layout)
         }
-        // Zhuyin is offered to anyone who reads Traditional Chinese, by the languages
-        // they have asked for as well as the keyboards they have added — and only where
-        // its word list is there to choose from. Simplified Chinese is typed by Pinyin,
-        // which this is not.
-        let traditional = ["zh-Hant", "zh-TW", "zh-HK", "zh-MO"]
+        // Zhuyin and Japanese are offered to anyone who reads the language, by the
+        // languages they have asked for as well as the keyboards they have added: a
+        // reader may have neither keyboard on, having never needed one until a board
+        // could not be had any other way. Simplified Chinese is typed by Pinyin, which
+        // Zhuyin is not.
         let asked = Locale.preferredLanguages + UITextInputMode.activeInputModes.compactMap(\.primaryLanguage)
-        if asked.contains(where: { tag in traditional.contains { tag.hasPrefix($0) } }),
-           !found.contains(where: { $0.compose == "zhuyin" }), let zhuyin = named("zh-Hant") {
-            found.append(zhuyin)
+        for (id, tags) in [("zh-Hant", ["zh-Hant", "zh-TW", "zh-HK", "zh-MO"]), ("ja", ["ja"])] {
+            if asked.contains(where: { tag in tags.contains { tag.hasPrefix($0) } }),
+               !found.contains(where: { $0.id == id }), let layout = named(id) {
+                found.append(layout)
+            }
         }
         // A language chosen from a word list is offered only where the list can be had,
         // and having been found wanted, its list is sent for now rather than at the

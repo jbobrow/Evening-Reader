@@ -3,7 +3,7 @@ import Foundation
 import System
 
 /// The word lists the keyboard chooses from, for the languages that are typed by sound
-/// and picked from candidates — Chinese now, and whatever comes after it.
+/// and picked from candidates: Chinese by Zhuyin, and Japanese by romaji.
 ///
 /// A list is megabytes, and most readers will never type in its language, so none of
 /// them is in the app. Each is an asset pack that Apple hosts: fetched once, the first
@@ -36,7 +36,10 @@ final class KeyboardWordLists: ObservableObject {
     /// Every list there is, by the name a layout gives in its `wordList`.
     static let lists: [String: WordList] = [
         "zhuyin-lexicon": WordList(pack: "zhuyin-lexicon", file: "ZhuyinLexicon.txt") { data in
-            ZhuyinLexicon.shared = ZhuyinLexicon(data: data)
+            ReadingLexicon.shared = ReadingLexicon(data: data)
+        },
+        "japanese-lexicon": WordList(pack: "japanese-lexicon", file: "JapaneseLexicon.txt") { data in
+            ReadingLexicon.japanese = ReadingLexicon(data: data)
         },
     ]
 

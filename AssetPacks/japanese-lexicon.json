@@ -1,0 +1,19 @@
+{
+  "assetPackID": "japanese-lexicon",
+  "downloadPolicy": {
+    "onDemand": {}
+  },
+  "fileSelectors": [
+    {
+      "fileSource": "japanese-lexicon/JapaneseLexicon.txt",
+      "fileDestination": "JapaneseLexicon.txt"
+    },
+    {
+      "fileSource": "japanese-lexicon/LICENSE.txt",
+      "fileDestination": "JapaneseLexicon-LICENSE.txt"
+    }
+  ],
+  "platforms": [
+    "iOS"
+  ]
+}

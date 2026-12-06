@@ -12,6 +12,11 @@ cd "$(dirname "$0")/../AssetPacks"
 mkdir -p ../build/AssetPacks
 for manifest in *.json; do
     name="${manifest%.json}"
+    # A pack whose list has not been built yet is passed over, not packed empty.
+    if [ ! -d "$name" ]; then
+        echo "skipping $name: no AssetPacks/$name/ (build its list first)"
+        continue
+    fi
     rm -f "../build/AssetPacks/$name.aar"
     xcrun ba-package package "$manifest" --output-path "../build/AssetPacks/$name.aar"
 done

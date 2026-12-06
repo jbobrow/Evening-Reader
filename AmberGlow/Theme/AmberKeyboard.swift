@@ -69,6 +69,8 @@ struct AmberKeyboard: View {
     /// board's languages, reached by the globe like any other; what sets it apart is
     /// that its keys spell into the strip, and a word is chosen from there.
     @StateObject private var zhuyin = ZhuyinComposer()
+    /// Japanese, typed in romaji and chosen from the strip the same way.
+    @StateObject private var kana = KanaComposer()
     @ObservedObject private var wordLists = KeyboardWordLists.shared
     /// Whether the strip's candidates have been opened out over the keys.
     @State private var candidatesOpen = false
@@ -96,6 +98,10 @@ struct AmberKeyboard: View {
     }
 
     private var usesZhuyin: Bool { composeRule == "zhuyin" }
+    private var usesRomaji: Bool { composeRule == "romaji" }
+
+    /// Whichever of the two the board is in. Out of both, it is one that is idle.
+    private var composer: any CandidateComposing { usesRomaji ? kana : zhuyin }
 
     /// What the rows of keys and the bottom row stand in, below the strip — which the
     /// candidates take over when they are opened out.
@@ -105,6 +111,8 @@ struct AmberKeyboard: View {
     private func type(_ letter: String) {
         if usesZhuyin, plane == .letters {
             typeZhuyin(letter)
+        } else if usesRomaji, let key = romajiKey(letter) {
+            typeZhuyin(String(key))
         } else if let rule = composeRule, plane == .letters {
             pieces += 1
             send(.composed(letter, rule: rule))
@@ -194,6 +202,15 @@ struct AmberKeyboard: View {
         switch plane {
         case .letters:
             return layout.letters
+        case .numbers where usesRomaji:
+            // Japanese has its own full-width marks, and the yen where the dollar was.
+            return [["1","2","3","4","5","6","7","8","9","0"],
+                    ["-","/","：","；","（","）","¥","@","「","」"],
+                    ["。","、","？","！","・"]]
+        case .symbols where usesRomaji:
+            return [["【","】","｛","｝","#","%","^","*","+","="],
+                    ["_","—","\\","｜","〜","《","》","〈","〉","$"],
+                    ["…","『","』","＆","々"]]
         case .numbers where usesZhuyin:
             // Chinese is punctuated full width, the way the system's Zhuyin board does.
             return [["1","2","3","4","5","6","7","8","9","0"],
@@ -234,7 +251,7 @@ struct AmberKeyboard: View {
     var body: some View {
         VStack(spacing: rowGap) {
             editStrip
-            if candidatesOpen && !zhuyin.candidates.isEmpty {
+            if candidatesOpen && !composer.candidates.isEmpty {
                 candidateGrid
             } else {
                 ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
@@ -289,9 +306,10 @@ struct AmberKeyboard: View {
         .onDisappear {
             dictation.cancel()
             zhuyin.reset()
+            kana.reset()
             candidatesOpen = false
         }
-        .onChange(of: zhuyin.isComposing) { _, composing in
+        .onChange(of: composer.isComposing) { _, composing in
             if !composing { candidatesOpen = false }
         }
         // A keyboard added in Settings is on the board by the time the reader is back.
@@ -330,7 +348,7 @@ struct AmberKeyboard: View {
     }
 
     private func commitComposition() {
-        guard zhuyin.isComposing, let text = zhuyin.commitAll() else { return }
+        guard composer.isComposing, let text = composer.commitAll() else { return }
         candidatesOpen = false
         if !text.isEmpty { onKey(.char(text)) }
     }
@@ -350,20 +368,31 @@ struct AmberKeyboard: View {
         }
     }
 
+    /// What a key is to the Japanese composer, if anything: the small letters spell
+    /// kana, and so does the hyphen once a word is under way, as its long mark. A
+    /// capital is a Latin letter and goes in as one.
+    private func romajiKey(_ letter: String) -> Character? {
+        guard letter.count == 1, let key = letter.first else { return nil }
+        if plane == .letters, key.isLowercase, key.isASCII { return key }
+        if key == "-", kana.isComposing { return key }
+        return nil
+    }
+
+    /// A key that spells into the strip — Zhuyin's, or a letter of romaji.
     private func typeZhuyin(_ symbol: String) {
         guard wordListNote == nil else { return }
         dictation.commitNow()
         guard let character = symbol.first else { return }
-        if let settled = zhuyin.type(character) { onKey(.char(settled)) }
+        if let settled = composer.type(character) { onKey(.char(settled)) }
     }
 
     private func take(_ candidate: ZhuyinComposer.Candidate) {
-        onKey(.char(zhuyin.choose(candidate)))
+        onKey(.char(composer.choose(candidate)))
     }
 
     private func pressSpace() {
-        if zhuyin.isComposing {
-            if let text = zhuyin.space(), !text.isEmpty { onKey(.char(text)) }
+        if composer.isComposing {
+            if let text = composer.space(), !text.isEmpty { onKey(.char(text)) }
             return
         }
         send(.space)
@@ -371,7 +400,7 @@ struct AmberKeyboard: View {
 
     private func pressGo() {
         // Return settles what is being composed; a second one is the field's own.
-        if zhuyin.isComposing { commitComposition(); return }
+        if composer.isComposing { commitComposition(); return }
         send(.go)
     }
 
@@ -381,7 +410,7 @@ struct AmberKeyboard: View {
         Group {
             if dictation.isActive {
                 listeningStrip
-            } else if zhuyin.isComposing {
+            } else if composer.isComposing {
                 compositionStrip
             } else if let note = wordListNote {
                 Button {
@@ -553,8 +582,8 @@ struct AmberKeyboard: View {
         AmberKeyCap(symbol: "delete.left", palette: amber, kind: .modifier,
                     width: backspaceWidth, repeats: true) {
             // Chinese being spelt loses its last key; nothing has reached the field yet.
-            if zhuyin.isComposing {
-                zhuyin.backspace()
+            if composer.isComposing {
+                composer.backspace()
             // A syllable just typed comes apart the way it went together.
             } else if pieces > 0, composeRule == "hangul" {
                 pieces -= 1
@@ -611,7 +640,7 @@ struct AmberKeyboard: View {
                     send(.dotCom)
                 }
             }
-            AmberKeyCap(label: zhuyin.isComposing ? String(localized: "Confirm") : goLabel,
+            AmberKeyCap(label: composer.isComposing ? String(localized: "Confirm") : goLabel,
                         palette: amber, kind: .go,
                         width: isNarrow ? 72 : 92) { pressGo() }
             if !isNarrow {
@@ -632,16 +661,16 @@ struct AmberKeyboard: View {
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 2) {
-                        if zhuyin.candidates.isEmpty {
-                            compositionCell(text: "", trailing: zhuyin.pending.text)
+                        if composer.candidates.isEmpty {
+                            compositionCell(text: "", trailing: composer.trailing)
                                 .id(0)
                         }
-                        ForEach(Array(zhuyin.candidates.prefix(60).enumerated()),
+                        ForEach(Array(composer.candidates.prefix(60).enumerated()),
                                 id: \.offset) { index, candidate in
                             Button { take(candidate) } label: {
                                 if index == 0 {
                                     compositionCell(text: candidate.value,
-                                                    trailing: zhuyin.pending.text)
+                                                    trailing: composer.trailing)
                                 } else {
                                     Text(candidate.value)
                                         .font(.system(size: 18))
@@ -657,11 +686,11 @@ struct AmberKeyboard: View {
                         }
                     }
                 }
-                .onChange(of: zhuyin.candidates) { _, _ in
+                .onChange(of: composer.candidates) { _, _ in
                     proxy.scrollTo(0, anchor: .leading)
                 }
             }
-            if zhuyin.candidates.count > 1 {
+            if composer.candidates.count > 1 {
                 Button { candidatesOpen.toggle() } label: {
                     Image(systemName: candidatesOpen ? "chevron.up" : "chevron.down")
                         .font(.system(size: 13, weight: .semibold))
@@ -697,7 +726,7 @@ struct AmberKeyboard: View {
     private var candidateGrid: some View {
         ScrollView(.vertical, showsIndicators: false) {
             FlowRows(spacing: 6) {
-                ForEach(Array(zhuyin.candidates.enumerated()), id: \.offset) { index, candidate in
+                ForEach(Array(composer.candidates.enumerated()), id: \.offset) { index, candidate in
                     Button { take(candidate) } label: {
                         Text(candidate.value)
                             .font(.system(size: 20))
