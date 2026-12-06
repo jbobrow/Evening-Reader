@@ -9,6 +9,10 @@
       "fileDestination": "JapaneseLexicon.txt"
     },
     {
+      "fileSource": "japanese-lexicon/JapaneseConnections.bin",
+      "fileDestination": "JapaneseConnections.bin"
+    },
+    {
       "fileSource": "japanese-lexicon/LICENSE.txt",
       "fileDestination": "JapaneseLexicon-LICENSE.txt"
     }

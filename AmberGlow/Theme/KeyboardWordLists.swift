@@ -15,12 +15,12 @@ import System
 final class KeyboardWordLists: ObservableObject {
     static let shared = KeyboardWordLists()
 
-    /// One list: the asset pack it comes in, the file in it, and what to do with the
-    /// file once it is on the device.
+    /// One list: the asset pack it comes in, its files in the pack, and what to do with
+    /// them once they are on the device.
     struct WordList {
         var pack: String
-        var file: String
-        var install: @MainActor (Data) -> Void
+        var files: [String]
+        var install: @MainActor ([Data]) -> Void
     }
 
     enum State: Equatable {
@@ -35,11 +35,12 @@ final class KeyboardWordLists: ObservableObject {
 
     /// Every list there is, by the name a layout gives in its `wordList`.
     static let lists: [String: WordList] = [
-        "zhuyin-lexicon": WordList(pack: "zhuyin-lexicon", file: "ZhuyinLexicon.txt") { data in
-            ReadingLexicon.shared = ReadingLexicon(data: data)
+        "zhuyin-lexicon": WordList(pack: "zhuyin-lexicon", files: ["ZhuyinLexicon.txt"]) { data in
+            ReadingLexicon.shared = ReadingLexicon(data: data[0])
         },
-        "japanese-lexicon": WordList(pack: "japanese-lexicon", file: "JapaneseLexicon.txt") { data in
-            ReadingLexicon.japanese = ReadingLexicon(data: data)
+        "japanese-lexicon": WordList(pack: "japanese-lexicon",
+                                     files: ["JapaneseLexicon.txt", "JapaneseConnections.bin"]) { data in
+            JapaneseDictionary.shared = JapaneseDictionary(words: data[0], connections: data[1])
         },
     ]
 
@@ -102,12 +103,21 @@ final class KeyboardWordLists: ObservableObject {
         }
     }
 
-    /// The list's file, if it is on the device: mapped, not read, so its megabytes cost
-    /// nothing until a line of it is looked up.
-    private func localData(for list: WordList) -> Data? {
+    /// The list's files, if every one of them is on the device: mapped, not read, so
+    /// their megabytes cost nothing until a line is looked up.
+    private func localData(for list: WordList) -> [Data]? {
+        var all: [Data] = []
+        for file in list.files {
+            guard let data = localData(file: file, pack: list.pack) else { return nil }
+            all.append(data)
+        }
+        return all
+    }
+
+    private func localData(file: String, pack: String) -> Data? {
         if #available(iOS 26, *),
-           let data = try? AssetPackManager.shared.contents(at: FilePath(list.file),
-                                                            searchingInAssetPackWithID: list.pack,
+           let data = try? AssetPackManager.shared.contents(at: FilePath(file),
+                                                            searchingInAssetPackWithID: pack,
                                                             options: .alwaysMapped) {
             return data
         }
@@ -117,7 +127,7 @@ final class KeyboardWordLists: ObservableObject {
         // fetch it from. Never in a build that ships.
         let source = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("AssetPacks/\(list.pack)/\(list.file)")
+            .appendingPathComponent("AssetPacks/\(pack)/\(file)")
         return try? Data(contentsOf: source, options: .alwaysMapped)
         #else
         return nil

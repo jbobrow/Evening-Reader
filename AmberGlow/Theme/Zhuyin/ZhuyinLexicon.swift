@@ -22,9 +22,6 @@ final class ReadingLexicon: @unchecked Sendable {
     /// The list in use. Empty until its asset pack is on the device — see
     /// `KeyboardWordLists`, which sets it when the file arrives.
     nonisolated(unsafe) static var shared = ReadingLexicon(data: Data())
-    /// The same kind of list for Japanese, keyed by reading in hiragana: built by
-    /// `Tools/japanese-lexicon.py`, and likewise empty until its pack arrives.
-    nonisolated(unsafe) static var japanese = ReadingLexicon(data: Data())
 
     private let data: Data
     /// Where each line starts. One more than there are lines, so the last line's end is known.
@@ -68,6 +65,14 @@ final class ReadingLexicon: @unchecked Sendable {
                   let score = Double(field[field.index(after: space)...]) else { return nil }
             return Entry(value: String(field[..<space]), score: score)
         }
+    }
+
+    /// The line for a reading as it stands, field by field after the reading itself, for
+    /// a list whose fields are not a word and a score — Japanese keeps more.
+    func fields(for reading: String) -> [Substring] {
+        guard let range = line(for: reading) else { return [] }
+        let text = String(decoding: data[range], as: UTF8.self)
+        return Array(text.split(separator: "\t").dropFirst())
     }
 
     /// The likeliest way to write a reading.

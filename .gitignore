@@ -33,3 +33,8 @@ Extension/web/defuddle-LICENSE.txt
 
 # Packaged extensions, made by Extension/package-chrome.sh.
 Extension/dist/
+
+# The Japanese word list is built from Mozc's dictionary by Tools/japanese-lexicon.py:
+# sixty megabytes that can be made again, and go out in an asset pack, not the repository.
+AssetPacks/japanese-lexicon/JapaneseLexicon.txt
+AssetPacks/japanese-lexicon/JapaneseConnections.bin

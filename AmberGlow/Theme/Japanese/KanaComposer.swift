@@ -34,13 +34,7 @@ final class KanaComposer: ObservableObject, CandidateComposing {
     /// More kana than this and the leading words are let go of into the field.
     private static let maxKana = 24
 
-    private var lexicon: ReadingLexicon { .japanese }
-    private var lookup: KanaConversion.Lookup {
-        let lexicon = lexicon
-        return KanaConversion.Lookup(
-            top: { reading in lexicon.top(for: reading).map { ($0.value, $0.score) } },
-            all: { reading in lexicon.entries(for: reading).map(\.value) })
-    }
+    private var lookup: JapaneseDictionary { .shared }
 
     var isComposing: Bool { !buffer.isEmpty }
     var trailing: String { buffer.pending }
