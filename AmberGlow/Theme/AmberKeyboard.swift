@@ -74,6 +74,9 @@ struct AmberKeyboard: View {
     @ObservedObject private var wordLists = KeyboardWordLists.shared
     /// Whether the strip's candidates have been opened out over the keys.
     @State private var candidatesOpen = false
+    /// The letter under the finger, drawn large above it. Kept apart from the board's
+    /// own state so that a key going down redraws the one balloon and not forty keys.
+    @StateObject private var preview = KeyPreview()
     /// The list of languages a hold on the globe opens.
     @State private var languages: LanguagePopup?
     @StateObject private var dictation = AmberDictation()
@@ -292,6 +295,12 @@ struct AmberKeyboard: View {
                     .accessibilityHidden(true)
             }
         }
+        .overlay(alignment: .topLeading) {
+            KeyPreviewBalloon(preview: preview, palette: amber, boardWidth: boardWidth)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+        .environment(\.amberKeyPreview, preview)
         .overlay(alignment: .topLeading) {
             if let languages {
                 LanguagePopupView(popup: languages, palette: amber)
@@ -887,6 +896,75 @@ struct AmberKeyboard: View {
     }
 }
 
+/// The letter being pressed and where its key is, for the balloon drawn over it.
+@MainActor
+final class KeyPreview: ObservableObject {
+    struct Shown: Equatable {
+        var label: String
+        var key: CGRect
+    }
+
+    @Published private(set) var shown: Shown?
+
+    func show(_ label: String, over key: CGRect) {
+        shown = Shown(label: label, key: key)
+    }
+
+    /// Lets go of the balloon — if it is still this key's. A second finger may already
+    /// be down on another key, and its balloon is not this one's to take away.
+    func hide(from key: CGRect) {
+        if shown?.key == key { shown = nil }
+    }
+}
+
+/// The pressed letter, large, standing on its key: the finger hides the key it is on,
+/// so what it is about to type is shown above it, as the system's keyboard shows it.
+private struct KeyPreviewBalloon: View {
+    @ObservedObject var preview: KeyPreview
+    var palette: AmberPalette
+    var boardWidth: CGFloat
+
+    var body: some View {
+        if let shown = preview.shown {
+            let width = max(shown.key.width + 18, 48)
+            // It stands a little into the key, so the two read as one shape, and as
+            // tall as there is room for: over the top row that is the strip above it.
+            let bottom = shown.key.minY + 6
+            let height = min(58, bottom - 2)
+            let x = max(3, min(shown.key.midX - width / 2, boardWidth - 3 - width))
+            Text(shown.label)
+                .font(.system(size: shown.label.count > 1 ? 24 : 32))
+                .foregroundStyle(palette.inkStrong)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .padding(.horizontal, 4)
+                .frame(width: width, height: height)
+                .background {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(palette.color(0.95))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .strokeBorder(palette.color(0.60, opacity: 0.6), lineWidth: 1)
+                        }
+                        .shadow(color: palette.color(0.2, opacity: 0.3), radius: 6, y: 2)
+                }
+                .offset(x: x, y: bottom - height)
+        }
+    }
+}
+
+private struct AmberKeyPreviewKey: EnvironmentKey {
+    static let defaultValue: KeyPreview? = nil
+}
+
+extension EnvironmentValues {
+    /// Where a key says it is being pressed, for the balloon over it.
+    var amberKeyPreview: KeyPreview? {
+        get { self[AmberKeyPreviewKey.self] }
+        set { self[AmberKeyPreviewKey.self] = newValue }
+    }
+}
+
 private struct AmberKeyHeightKey: EnvironmentKey {
     static let defaultValue = AmberKeyboard.keyHeight
 }
@@ -1078,6 +1156,7 @@ struct AmberKeyCap: View {
     }
 
     @Environment(\.amberKeyHeight) private var keyHeight
+    @Environment(\.amberKeyPreview) private var preview
     @State private var pressed = false
     @State private var repeater: Timer?
     @State private var holdTimer: Task<Void, Never>?
@@ -1137,12 +1216,15 @@ struct AmberKeyCap: View {
                         return
                     }
                     pressed = true
+                    // A letter is shown large above the finger that is covering it.
+                    if kind == .letter, let label { preview?.show(label, over: frame) }
                     if !actsOnRelease { action() }
                     if repeats { startRepeating() }
                     if let hold { startHolding(hold) }
                 }
                 .onEnded { _ in
                     pressed = false
+                    preview?.hide(from: frame)
                     stopRepeating()
                     holdTimer?.cancel()
                     holdTimer = nil
@@ -1157,6 +1239,7 @@ struct AmberKeyCap: View {
         .onDisappear {
             stopRepeating()
             holdTimer?.cancel()
+            preview?.hide(from: frame)
         }
         // A keyboard key, to VoiceOver: touch typing works on it, and a key goes when the
         // finger lifts rather than on touch down.
@@ -1191,6 +1274,8 @@ struct AmberKeyCap: View {
         holdTimer = Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(420))
             guard !Task.isCancelled, pressed else { return }
+            // The accents take the balloon's place.
+            preview?.hide(from: frame)
             holding = true
             hold.begin(frame)
         }
