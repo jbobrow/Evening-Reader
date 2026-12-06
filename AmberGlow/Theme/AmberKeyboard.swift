@@ -130,6 +130,13 @@ struct AmberKeyboard: View {
     static let height: CGFloat = 8 + 31 + 4 * keyHeight + 4 * 7 + 6
     static let keyHeight: CGFloat = 46
 
+    /// A fourth row of letters does not make the board taller — the field above it
+    /// would lose a row of its own — so the keys give up a little height each instead,
+    /// and the five rows stand where four did.
+    private var isTall: Bool { plane == .letters && layout.letters.count > 3 }
+    private var rowHeight: CGFloat { isTall ? 36.4 : Self.keyHeight }
+    private var rowGap: CGFloat { isTall ? 6 : 7 }
+
     /// Shift and backspace take whatever is left of the third row once its letters — seven,
     /// in English — have kept the width the top row gave them, so a key is the same size
     /// wherever it sits. On a wide panel that would leave two enormous slabs, so they stop
@@ -138,8 +145,10 @@ struct AmberKeyboard: View {
         // The numbers and symbols are the same rows in every language.
         guard plane == .letters else { return footModifierWidth }
         guard keyWidth > 0 else { return 74 }
-        let letters = CGFloat(layout.letters[2].count)
-        return max(38, min(74, (rowWidth - (letters + 1) * gap - letters * keyWidth) / 2))
+        let letters = CGFloat(layout.letters[layout.letters.count - 1].count)
+        // Twelve keys across leaves the last row's letters little enough as it is.
+        let least: CGFloat = layout.columns >= 12 ? 32 : 38
+        return max(least, min(74, (rowWidth - (letters + 1) * gap - letters * keyWidth) / 2))
     }
 
     /// The bottom row is the same in every language — the globe is pressed again and
@@ -156,7 +165,7 @@ struct AmberKeyboard: View {
     /// would have had as well — up to the same limit.
     private var backspaceWidth: CGFloat {
         guard plane == .letters, !layout.hasShift, keyWidth > 0 else { return modifierWidth }
-        let letters = CGFloat(layout.letters[2].count)
+        let letters = CGFloat(layout.letters[layout.letters.count - 1].count)
         return max(38, min(74, rowWidth - letters * gap - letters * keyWidth))
     }
 
@@ -187,18 +196,18 @@ struct AmberKeyboard: View {
     /// longest is set in as a typewriter's is; one shorter still is centred, its keys the
     /// width the longest row gave them. The third row is flanked, not set in.
     private func inset(of row: [String], at index: Int) -> CGFloat {
-        guard plane == .letters, index < 2 else { return 0 }
+        guard plane == .letters, index < layout.letters.count - 1 else { return 0 }
         let short = layout.columns - row.count
         guard short > 1 else { return short == 1 ? 22 : 0 }
         return CGFloat(short) * (keyWidth + gap) / 2
     }
 
     var body: some View {
-        VStack(spacing: 7) {
+        VStack(spacing: rowGap) {
             editStrip
             ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                 HStack(spacing: gap) {
-                    if index == 2 { leadingRowKey }
+                    if index == rows.count - 1 { leadingRowKey }
                     ForEach(row, id: \.self) { key in
                         AmberKeyCap(label: display(key), palette: amber,
                                     hold: hold(for: key)) {
@@ -214,12 +223,13 @@ struct AmberKeyboard: View {
                             if shifted && !capsLocked { shifted = false }
                         }
                     }
-                    if index == 2 { backspaceKey }
+                    if index == rows.count - 1 { backspaceKey }
                 }
                 .padding(.horizontal, inset(of: row, at: index))
             }
             bottomRow
         }
+        .environment(\.amberKeyHeight, rowHeight)
         .padding(.horizontal, 6)
         .padding(.top, 8)
         .padding(.bottom, 6)
@@ -580,7 +590,10 @@ struct AmberKeyboard: View {
     }
 
     private func hold(for key: String) -> KeyHold? {
-        guard layout.accents[key] != nil || Self.marks[key] != nil else { return nil }
+        // Under Shift a key may be another letter altogether, with its own to offer.
+        let shown = display(key)
+        guard layout.accents[key] != nil || Self.marks[key] != nil
+                || layout.accents[shown] != nil || Self.marks[shown] != nil else { return nil }
         return KeyHold(
             begin: { keyFrame in openAccents(over: keyFrame) },
             move: { point in
@@ -625,6 +638,18 @@ struct AmberKeyboard: View {
                                 key: key, cell: cell, inset: inset)
         popup.select(at: CGPoint(x: key.midX, y: key.midY))
         accents = popup
+    }
+}
+
+private struct AmberKeyHeightKey: EnvironmentKey {
+    static let defaultValue = AmberKeyboard.keyHeight
+}
+
+extension EnvironmentValues {
+    /// How tall the board's keys stand, which is less where it has a fourth row.
+    var amberKeyHeight: CGFloat {
+        get { self[AmberKeyHeightKey.self] }
+        set { self[AmberKeyHeightKey.self] = newValue }
     }
 }
 
@@ -806,6 +831,7 @@ struct AmberKeyCap: View {
         self.actsOnRelease = actsOnRelease; self.action = action
     }
 
+    @Environment(\.amberKeyHeight) private var keyHeight
     @State private var pressed = false
     @State private var repeater: Timer?
     @State private var holdTimer: Task<Void, Never>?
@@ -847,7 +873,7 @@ struct AmberKeyCap: View {
         }
         .frame(width: width)
         .frame(maxWidth: width == nil ? .infinity : nil)
-        .frame(height: AmberKeyboard.keyHeight)
+        .frame(height: keyHeight)
         .contentShape(Rectangle())
         .onGeometryChange(for: CGRect.self) {
             $0.frame(in: .named(AmberKeyboard.space))

@@ -11,7 +11,8 @@ struct AmberKeyboardLayout: Decodable, Equatable {
     var id: String
     /// The language's name for itself, as a switcher would show it.
     var name: String
-    /// Three rows, top to bottom. Shift and backspace flank the third.
+    /// Three rows, top to bottom — or four, for a script with more letters than three
+    /// will hold: Thai, and the scripts of India. Shift and backspace flank the last.
     var letters: [[String]]
     /// What a hold on a letter offers, likeliest first, keyed by the lowercase letter.
     var accents: [String: [String]]
@@ -94,7 +95,7 @@ struct AmberKeyboardLayout: Decodable, Equatable {
         guard let url = Bundle.main.url(forResource: "keyboard-\(id)", withExtension: "json"),
               let data = try? Data(contentsOf: url),
               let layout = try? JSONDecoder().decode(AmberKeyboardLayout.self, from: data),
-              layout.letters.count == 3, layout.letters.allSatisfy({ !$0.isEmpty })
+              (3...4).contains(layout.letters.count), layout.letters.allSatisfy({ !$0.isEmpty })
         else { return nil }
         return layout
     }
