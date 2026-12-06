@@ -370,6 +370,9 @@ struct RootView: View {
             }
             if phase == .background { library.persist() }
         }
+        // Finds which keyboards the reader has, which sends for any word list one of
+        // them needs — now, so it is here before the board is.
+        .task { _ = AmberKeyboardLayout.enabled() }
         .task {
             let opened = ContinuousClock.now
             withAnimation(.easeIn(duration: 0.9)) { launchName = true }

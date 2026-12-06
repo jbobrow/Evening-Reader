@@ -1,6 +1,16 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@ couldn't be downloaded. Tap to try again.": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法下載%@。點一下再試一次。"
+          }
+        }
+      }
+    },
     "%@ of %@": {
       "localizations": {
         "zh-Hant": {
@@ -983,6 +993,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "點兩下段落即可劃重點、拷貝或詢問相關問題。"
+          }
+        }
+      }
+    },
+    "Downloading %@…": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在下載%@…"
+          }
+        }
+      }
+    },
+    "Downloading %@… %lld%%": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在下載%1$@… %2$lld%%"
           }
         }
       }

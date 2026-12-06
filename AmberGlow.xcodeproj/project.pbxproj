@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		AA0000000000000000000121 /* AmberGlowShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000B2 /* AmberGlowShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		AA0000000000000000000122 /* AmberGlowAssets.appex in Embed ExtensionKit Extensions */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000B3 /* AmberGlowAssets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -17,6 +18,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = AA00000000000000000000A2;
 			remoteInfo = AmberGlowShare;
+		};
+		AA0000000000000000000134 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = AA00000000000000000000E1 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = AA00000000000000000000A3;
+			remoteInfo = AmberGlowAssets;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -32,6 +40,17 @@
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AA0000000000000000000105 /* Embed ExtensionKit Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(EXTENSIONS_FOLDER_PATH)";
+			dstSubfolderSpec = 16;
+			files = (
+				AA0000000000000000000122 /* AmberGlowAssets.appex in Embed ExtensionKit Extensions */,
+			);
+			name = "Embed ExtensionKit Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
@@ -41,6 +60,9 @@
 		AA00000000000000000000D2 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
 		AA00000000000000000000D3 /* Share-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Share-Info.plist"; sourceTree = "<group>"; };
 		AA00000000000000000000D4 /* Share.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Share.entitlements; sourceTree = "<group>"; };
+		AA00000000000000000000B3 /* AmberGlowAssets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.extensionkit-extension"; includeInIndex = 0; path = AmberGlowAssets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		AA00000000000000000000D5 /* Assets-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Assets-Info.plist"; sourceTree = "<group>"; };
+		AA00000000000000000000D6 /* Assets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Assets.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -57,6 +79,11 @@
 		AA00000000000000000000C3 /* AmberGlowShare */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = AmberGlowShare;
+			sourceTree = "<group>";
+		};
+		AA00000000000000000000C4 /* AmberGlowAssets */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = AmberGlowAssets;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -76,6 +103,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AA0000000000000000000118 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -85,6 +119,7 @@
 				AA00000000000000000000C1 /* AmberGlow */,
 				AA00000000000000000000C2 /* Shared */,
 				AA00000000000000000000C3 /* AmberGlowShare */,
+				AA00000000000000000000C4 /* AmberGlowAssets */,
 				AA00000000000000000000E4 /* Config */,
 				AA00000000000000000000E3 /* Products */,
 			);
@@ -95,6 +130,7 @@
 			children = (
 				AA00000000000000000000B1 /* AmberGlow.app */,
 				AA00000000000000000000B2 /* AmberGlowShare.appex */,
+				AA00000000000000000000B3 /* AmberGlowAssets.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -106,6 +142,8 @@
 				AA00000000000000000000D2 /* App.entitlements */,
 				AA00000000000000000000D3 /* Share-Info.plist */,
 				AA00000000000000000000D4 /* Share.entitlements */,
+				AA00000000000000000000D5 /* Assets-Info.plist */,
+				AA00000000000000000000D6 /* Assets.entitlements */,
 			);
 			path = Config;
 			sourceTree = "<group>";
@@ -121,11 +159,13 @@
 				AA0000000000000000000102 /* Frameworks */,
 				AA0000000000000000000103 /* Resources */,
 				AA0000000000000000000104 /* Embed Foundation Extensions */,
+				AA0000000000000000000105 /* Embed ExtensionKit Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 				AA0000000000000000000131 /* PBXTargetDependency */,
+				AA0000000000000000000133 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				AA00000000000000000000C1 /* AmberGlow */,
@@ -157,6 +197,26 @@
 			productReference = AA00000000000000000000B2 /* AmberGlowShare.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		AA00000000000000000000A3 /* AmberGlowAssets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AA0000000000000000000144 /* Build configuration list for PBXNativeTarget "AmberGlowAssets" */;
+			buildPhases = (
+				AA0000000000000000000117 /* Sources */,
+				AA0000000000000000000118 /* Frameworks */,
+				AA0000000000000000000119 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				AA00000000000000000000C4 /* AmberGlowAssets */,
+			);
+			name = AmberGlowAssets;
+			productName = AmberGlowAssets;
+			productReference = AA00000000000000000000B3 /* AmberGlowAssets.appex */;
+			productType = "com.apple.product-type.extensionkit-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -171,6 +231,9 @@
 						CreatedOnToolsVersion = 26.0;
 					};
 					AA00000000000000000000A2 = {
+						CreatedOnToolsVersion = 26.0;
+					};
+					AA00000000000000000000A3 = {
 						CreatedOnToolsVersion = 26.0;
 					};
 				};
@@ -192,6 +255,7 @@
 			targets = (
 				AA00000000000000000000A1 /* AmberGlow */,
 				AA00000000000000000000A2 /* AmberGlowShare */,
+				AA00000000000000000000A3 /* AmberGlowAssets */,
 			);
 		};
 /* End PBXProject section */
@@ -205,6 +269,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		AA0000000000000000000113 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AA0000000000000000000119 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -228,6 +299,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AA0000000000000000000117 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -235,6 +313,11 @@
 			isa = PBXTargetDependency;
 			target = AA00000000000000000000A2 /* AmberGlowShare */;
 			targetProxy = AA0000000000000000000132 /* PBXContainerItemProxy */;
+		};
+		AA0000000000000000000133 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = AA00000000000000000000A3 /* AmberGlowAssets */;
+			targetProxy = AA0000000000000000000134 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -422,6 +505,60 @@
 			};
 			name = Release;
 		};
+		AA0000000000000000000157 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Config/Assets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 22;
+				DEVELOPMENT_TEAM = 63KWA2RPU8;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "Config/Assets-Info.plist";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.4;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jonbobrow.AmberGlow.Assets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		AA0000000000000000000158 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Config/Assets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 22;
+				DEVELOPMENT_TEAM = 63KWA2RPU8;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "Config/Assets-Info.plist";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.4;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jonbobrow.AmberGlow.Assets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -448,6 +585,15 @@
 			buildConfigurations = (
 				AA0000000000000000000155 /* Debug */,
 				AA0000000000000000000156 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AA0000000000000000000144 /* Build configuration list for PBXNativeTarget "AmberGlowAssets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AA0000000000000000000157 /* Debug */,
+				AA0000000000000000000158 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

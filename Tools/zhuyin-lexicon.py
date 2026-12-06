@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Builds the Zhuyin keyboard's lexicon from McBopomofo's word list.
 
-    python3 Tools/zhuyin-lexicon.py <McBopomofo>/Source/Data AmberGlow/Theme/Zhuyin/ZhuyinLexicon.txt
+    python3 Tools/zhuyin-lexicon.py <McBopomofo>/Source/Data AssetPacks/zhuyin-lexicon/ZhuyinLexicon.txt
 
 McBopomofo (https://github.com/openvanilla/McBopomofo, MIT) keeps its data as
 plain lists: every character with its readings, every phrase with its readings,

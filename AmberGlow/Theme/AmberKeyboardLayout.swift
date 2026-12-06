@@ -26,6 +26,9 @@ struct AmberKeyboardLayout: Decodable, Equatable {
     /// syllables from jamo, "telex" puts Vietnamese's marks on with letter keys, and "zhuyin" spells Chinese
     /// by its sounds into the board's strip, to be chosen from there.
     var compose: String?
+    /// The word list its keys are chosen from, where it has one — by its name in
+    /// `KeyboardWordLists`. It is fetched when the language is first found wanted.
+    var wordList: String?
 
     /// Casing is the language's own business: a Turkish i has a dotted capital.
     var locale: Locale { Locale(identifier: id) }
@@ -72,9 +75,13 @@ struct AmberKeyboardLayout: Decodable, Equatable {
            !found.contains(where: { $0.compose == "zhuyin" }), let zhuyin = named("zh-Hant") {
             found.append(zhuyin)
         }
-        if found.contains(where: { $0.compose == "zhuyin" }), ZhuyinLexicon.shared.isEmpty {
-            found.removeAll { $0.compose == "zhuyin" }
+        // A language chosen from a word list is offered only where the list can be had,
+        // and having been found wanted, its list is sent for now rather than at the
+        // first key.
+        found.removeAll { layout in
+            layout.wordList.map { !KeyboardWordLists.shared.canProvide($0) } ?? false
         }
+        for name in found.compactMap(\.wordList) { KeyboardWordLists.shared.want(name) }
         return found.isEmpty ? [english] : found
     }
 
@@ -121,5 +128,5 @@ struct AmberKeyboardLayout: Decodable, Equatable {
         letters: [["q","w","e","r","t","y","u","i","o","p"],
                   ["a","s","d","f","g","h","j","k","l"],
                   ["z","x","c","v","b","n","m"]],
-        accents: [:], shift: nil, marks: nil, compose: nil)
+        accents: [:], shift: nil, marks: nil, compose: nil, wordList: nil)
 }

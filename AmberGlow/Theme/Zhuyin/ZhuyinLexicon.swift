@@ -10,23 +10,25 @@ import Foundation
 ///
 /// The file is mapped rather than read, and only an index of where each line starts
 /// is built from it, so the six megabytes cost next to nothing until a line is
-/// actually looked up. It lives in the app, not on a server: the board types offline
-/// like everything else here.
+/// actually looked up. It comes as an asset pack rather than in the app, fetched once
+/// for readers of Traditional Chinese and kept: after that the board types offline like
+/// everything else here.
 final class ZhuyinLexicon: @unchecked Sendable {
     struct Entry: Equatable {
         var value: String
         var score: Double
     }
 
-    static let shared = ZhuyinLexicon()
+    /// The list in use. Empty until its asset pack is on the device — see
+    /// `KeyboardWordLists`, which sets it when the file arrives.
+    nonisolated(unsafe) static var shared = ZhuyinLexicon(data: Data())
 
     private let data: Data
     /// Where each line starts. One more than there are lines, so the last line's end is known.
     private let starts: [Int]
 
-    private init() {
-        guard let url = Bundle.main.url(forResource: "ZhuyinLexicon", withExtension: "txt"),
-              let data = try? Data(contentsOf: url, options: .alwaysMapped) else {
+    init(data: Data) {
+        guard !data.isEmpty else {
             self.data = Data()
             self.starts = [0]
             return

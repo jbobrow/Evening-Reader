@@ -57,7 +57,7 @@ final class ZhuyinComposer: ObservableObject {
     /// The longest phrase looked for when building a sentence.
     private static let maxSpan = 8
 
-    private let lexicon = ZhuyinLexicon.shared
+    private var lexicon: ZhuyinLexicon { .shared }
     private let memory = ZhuyinMemory()
 
     var isComposing: Bool { !syllables.isEmpty || !pending.isEmpty }

@@ -1,0 +1,19 @@
+{
+  "assetPackID": "zhuyin-lexicon",
+  "downloadPolicy": {
+    "onDemand": {}
+  },
+  "fileSelectors": [
+    {
+      "fileSource": "zhuyin-lexicon/ZhuyinLexicon.txt",
+      "fileDestination": "ZhuyinLexicon.txt"
+    },
+    {
+      "fileSource": "zhuyin-lexicon/LICENSE.txt",
+      "fileDestination": "ZhuyinLexicon-LICENSE.txt"
+    }
+  ],
+  "platforms": [
+    "iOS"
+  ]
+}

@@ -69,6 +69,7 @@ struct AmberKeyboard: View {
     /// board's languages, reached by the globe like any other; what sets it apart is
     /// that its keys spell into the strip, and a word is chosen from there.
     @StateObject private var zhuyin = ZhuyinComposer()
+    @ObservedObject private var wordLists = KeyboardWordLists.shared
     /// Whether the strip's candidates have been opened out over the keys.
     @State private var candidatesOpen = false
     /// The list of languages a hold on the globe opens.
@@ -334,7 +335,23 @@ struct AmberKeyboard: View {
         if !text.isEmpty { onKey(.char(text)) }
     }
 
+    /// What the strip says while the layout's word list is not on the device yet, in
+    /// place of the edit keys: there is nothing to choose from until it is.
+    private var wordListNote: String? {
+        guard let name = layout.wordList else { return nil }
+        switch wordLists.state(of: name) {
+        case .ready: return nil
+        case .downloading(let fraction) where fraction > 0:
+            return String(localized: "Downloading \(layout.name)… \(Int(fraction * 100))%")
+        case .absent, .waiting, .downloading:
+            return String(localized: "Downloading \(layout.name)…")
+        case .failed:
+            return String(localized: "\(layout.name) couldn't be downloaded. Tap to try again.")
+        }
+    }
+
     private func typeZhuyin(_ symbol: String) {
+        guard wordListNote == nil else { return }
         dictation.commitNow()
         guard let character = symbol.first else { return }
         if let settled = zhuyin.type(character) { onKey(.char(settled)) }
@@ -366,6 +383,21 @@ struct AmberKeyboard: View {
                 listeningStrip
             } else if zhuyin.isComposing {
                 compositionStrip
+            } else if let note = wordListNote {
+                Button {
+                    if let name = layout.wordList { wordLists.want(name) }
+                } label: {
+                    Text(note)
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(amber.inkMuted)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.8)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 30)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             } else if case .refused(let reason) = dictation.state {
                 Text(reason)
                     .font(.system(size: 12.5, weight: .medium))

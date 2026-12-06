@@ -115,5 +115,13 @@
 	<string>Light</string>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
+	<!-- The keyboard's word lists are asset packs that Apple hosts; see
+	     KeyboardWordLists. The app group is the one the downloader extension shares. -->
+	<key>BAAppGroupID</key>
+	<string>group.com.amberglow.shared</string>
+	<key>BAHasManagedAssetPacks</key>
+	<true/>
+	<key>BAUsesAppleHosting</key>
+	<true/>
 </dict>
 </plist>
