@@ -24,4 +24,13 @@ enum BookIdentity {
         let digest = SHA256.hash(data: bytes).prefix(16).map { String(format: "%02x", $0) }.joined()
         return URL(string: "amber-book://\(digest)")!
     }
+
+    /// The same for a PDF that came in as a file, with no address of its own. A PDF
+    /// declares no identifier worth trusting, so it is always the digest of the file:
+    /// the same file shared twice is one item, and an edited copy is another.
+    static func url(pdfAt fileURL: URL) -> URL? {
+        guard let data = try? Data(contentsOf: fileURL, options: .mappedIfSafe), !data.isEmpty else { return nil }
+        let digest = SHA256.hash(data: data).prefix(16).map { String(format: "%02x", $0) }.joined()
+        return URL(string: "amber-pdf://\(digest)")
+    }
 }

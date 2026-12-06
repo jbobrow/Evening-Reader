@@ -53,6 +53,33 @@ struct NewSiteSheet: View {
         "leaf", "moon", "globe", "cart", "house",
     ]
 
+    /// What each symbol is called, for VoiceOver and Voice Control.
+    private static func name(of symbol: String) -> String {
+        switch symbol {
+        case "books.vertical": String(localized: "Books")
+        case "book": String(localized: "Book")
+        case "newspaper": String(localized: "Newspaper")
+        case "camera": String(localized: "Camera")
+        case "play.rectangle": String(localized: "Video")
+        case "film": String(localized: "Film")
+        case "music.note": String(localized: "Music")
+        case "headphones": String(localized: "Headphones")
+        case "mic": String(localized: "Microphone")
+        case "envelope": String(localized: "Mail")
+        case "bubble.left": String(localized: "Chat")
+        case "star": String(localized: "Star")
+        case "bookmark": String(localized: "Bookmark")
+        case "pencil": String(localized: "Pencil")
+        case "map": String(localized: "Map")
+        case "leaf": String(localized: "Leaf")
+        case "moon": String(localized: "Moon")
+        case "globe": String(localized: "Globe")
+        case "cart": String(localized: "Cart")
+        case "house": String(localized: "House")
+        default: symbol
+        }
+    }
+
     private var isCompact: Bool { sizeClass == .compact }
     private var isEditing: Bool { draft.existing != nil }
 
@@ -83,31 +110,38 @@ struct NewSiteSheet: View {
         VStack(alignment: .leading, spacing: 20) {
             HStack {
                 Text(isEditing ? "Edit site" : "New site")
-                    .font(.system(size: 22, weight: .semibold, design: .serif))
+                    .scaledFont(size: 22, weight: .semibold, design: .serif)
                     .foregroundStyle(amber.inkStrong)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
                 AmberIconButton(symbol: "xmark") { dismiss() }
             }
 
             VStack(alignment: .leading, spacing: 8) {
+                // The field says its own name to VoiceOver, so the caption over it isn't
+                // read twice.
                 AmberCaption(text: String(localized: "Name"))
+                    .accessibilityHidden(true)
                 field(text: $name, focused: $nameFocused, placeholder: "Libby",
                       showsDotCom: false, goLabel: String(localized: "Next"), monospaced: false) {
                     // A beat after the name field has let go, so the two are never
                     // asking for the keyboard in the same turn.
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { addressFocused = true }
                 }
+                .accessibilityLabel("Name")
             }
 
             VStack(alignment: .leading, spacing: 8) {
                 AmberCaption(text: String(localized: "Address"))
+                    .accessibilityHidden(true)
                 field(text: $address, focused: $addressFocused, placeholder: "libbyapp.com",
                       showsDotCom: true, goLabel: String(localized: "Done"), monospaced: true) {
                     fetchIcon()
                 }
+                .accessibilityLabel("Address")
                 if let problem {
                     Text(problem)
-                        .font(.system(size: 12))
+                        .scaledFont(size: 12)
                         .foregroundStyle(amber.inkMuted)
                 }
             }
@@ -124,6 +158,7 @@ struct NewSiteSheet: View {
                                     .fill(amber.color(0.78))
                                     .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
                                         .strokeBorder(amber.rule, lineWidth: 1))
+                                // A tile of a fixed size, so its symbol is too.
                                 Image(systemName: candidate)
                                     .font(.system(size: 22, weight: .regular))
                                     .foregroundStyle(amber.inkStrong)
@@ -132,6 +167,8 @@ struct NewSiteSheet: View {
                             .overlay(selectionRing(symbol == candidate))
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel(Self.name(of: candidate))
+                        .accessibilityAddTraits(symbol == candidate ? .isSelected : [])
                     }
                 }
             }
@@ -165,14 +202,15 @@ struct NewSiteSheet: View {
                     }
                 }
                 .overlay(selectionRing(symbol == nil))
+                .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("The site's own icon")
-                        .font(.system(size: 14, weight: .medium))
+                        .scaledFont(size: 14, weight: .medium)
                         .foregroundStyle(amber.inkStrong)
                     Text(icon == nil && !fetching
                          ? "Its first letter until one is found."
                          : "In the panel's ink, like a page is.")
-                        .font(.system(size: 12))
+                        .scaledFont(size: 12)
                         .foregroundStyle(amber.inkFaint)
                 }
                 Spacer(minLength: 0)
@@ -180,6 +218,8 @@ struct NewSiteSheet: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(symbol == nil ? [.isButton, .isSelected] : .isButton)
     }
 
     @ViewBuilder
@@ -203,7 +243,7 @@ struct NewSiteSheet: View {
                        monospaced: monospaced,
                        fontSize: 15,
                        onSubmit: onSubmit)
-            .frame(height: 22)
+            .frame(minHeight: 22)
             .padding(.horizontal, 12)
             .padding(.vertical, 11)
             .background(
@@ -238,7 +278,9 @@ struct NewSiteSheet: View {
 
     private func commit() {
         guard let url = BrowserModel.url(from: address) else {
-            problem = String(localized: "That doesn't look like a web address.")
+            let message = String(localized: "That doesn't look like a web address.")
+            problem = message
+            Speech.announce(message)
             return
         }
         var site = draft.existing ?? Site(name: "", url: url)

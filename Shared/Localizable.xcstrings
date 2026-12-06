@@ -1,12 +1,32 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@ of %@": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@，共 %2$@"
+          }
+        }
+      }
+    },
     "%@ of %lld": {
       "localizations": {
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ / %2$lld"
+          }
+        }
+      }
+    },
+    "%@, %lld%% read": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@，已讀 %2$lld%%"
           }
         }
       }
@@ -124,6 +144,16 @@
         }
       }
     },
+    "%lld points": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 點"
+          }
+        }
+      }
+    },
     "%lld unread": {
       "localizations": {
         "zh-Hant": {
@@ -136,6 +166,16 @@
     },
     "%lld%%": {
       "shouldTranslate": false
+    },
+    "%lld%% read": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已讀 %lld%%"
+          }
+        }
+      }
     },
     "1 chapter": {
       "localizations": {
@@ -237,6 +277,16 @@
         }
       }
     },
+    "Add a site": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加入網站"
+          }
+        }
+      }
+    },
     "Add to Sites": {
       "localizations": {
         "zh-Hant": {
@@ -327,6 +377,16 @@
         }
       }
     },
+    "Answering": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在回答"
+          }
+        }
+      }
+    },
     "App by Jon Bobrow": {
       "localizations": {
         "zh-Hant": {
@@ -407,6 +467,16 @@
         }
       }
     },
+    "Archived": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已封存"
+          }
+        }
+      }
+    },
     "Ask": {
       "localizations": {
         "zh-Hant": {
@@ -467,6 +537,16 @@
         }
       }
     },
+    "Back": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "返回"
+          }
+        }
+      }
+    },
     "Backlight bloom": {
       "localizations": {
         "zh-Hant": {
@@ -483,6 +563,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "書籍"
+          }
+        }
+      }
+    },
+    "Bookmark": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "書籤"
+          }
+        }
+      }
+    },
+    "Books": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "書"
           }
         }
       }
@@ -507,12 +607,42 @@
         }
       }
     },
+    "Camera": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "相機"
+          }
+        }
+      }
+    },
     "Cancel": {
       "localizations": {
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
             "value": "取消"
+          }
+        }
+      }
+    },
+    "Caps lock": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大寫鎖定"
+          }
+        }
+      }
+    },
+    "Cart": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "購物車"
           }
         }
       }
@@ -527,6 +657,16 @@
         }
       }
     },
+    "Chat": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "聊天"
+          }
+        }
+      }
+    },
     "Choose Save to Evening Reader": {
       "localizations": {
         "zh-Hant": {
@@ -537,12 +677,42 @@
         }
       }
     },
+    "Clear search": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除搜尋"
+          }
+        }
+      }
+    },
+    "Clear text": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除文字"
+          }
+        }
+      }
+    },
     "Close": {
       "localizations": {
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
             "value": "關閉"
+          }
+        }
+      }
+    },
+    "Collapsed": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已收合"
           }
         }
       }
@@ -587,6 +757,16 @@
         }
       }
     },
+    "Continue: %@": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "繼續：%@"
+          }
+        }
+      }
+    },
     "Contrast": {
       "localizations": {
         "zh-Hant": {
@@ -627,12 +807,32 @@
         }
       }
     },
+    "Copy paragraph": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拷貝段落"
+          }
+        }
+      }
+    },
     "Couldn't find an article on that page.": {
       "localizations": {
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
             "value": "在該頁面上找不到文章。"
+          }
+        }
+      }
+    },
+    "Couldn't load that page.": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法載入這個頁面。"
           }
         }
       }
@@ -653,6 +853,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "無法讀取該頁面。"
+          }
+        }
+      }
+    },
+    "Couldn't save that PDF.": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法儲存該 PDF。"
           }
         }
       }
@@ -707,6 +917,16 @@
         }
       }
     },
+    "Delete": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刪除"
+          }
+        }
+      }
+    },
     "Dictate": {
       "localizations": {
         "zh-Hant": {
@@ -757,6 +977,16 @@
         }
       }
     },
+    "Double-tap a paragraph to highlight, copy or ask about it.": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "點兩下段落即可劃重點、拷貝或詢問相關問題。"
+          }
+        }
+      }
+    },
     "Each article is a Markdown note with its pictures and highlights beside it, so the library opens as an Obsidian vault.": {
       "localizations": {
         "zh-Hant": {
@@ -787,12 +1017,12 @@
         }
       }
     },
-    "English": {
+    "Evening Reader can't open a PDF that asks for a password. Save a copy without one from the app it came from, and share that instead.": {
       "localizations": {
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "英文"
+            "value": "Evening Reader 無法打開需要密碼的 PDF。請在原本的 App 中儲存一份不含密碼的副本，再分享該副本。"
           }
         }
       }
@@ -807,12 +1037,32 @@
         }
       }
     },
+    "Every button, list and panel speaks, and so does the amber keyboard, with each key's accents in the rotor. In the reader the bar stays up, swiping up or down on Position turns a page, and a double-tap on a paragraph highlights it.": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每個按鈕、列表和面板都會朗讀，琥珀色鍵盤也一樣，每個按鍵的重音字母都在轉輪中。閱讀時工具列會保持顯示，在「位置」上向上或向下滑動即可翻頁，點兩下段落即可為它劃重點。"
+          }
+        }
+      }
+    },
     "Exit full screen": {
       "localizations": {
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
             "value": "結束全螢幕"
+          }
+        }
+      }
+    },
+    "Expanded": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已展開"
           }
         }
       }
@@ -847,6 +1097,36 @@
         }
       }
     },
+    "Film": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "電影"
+          }
+        }
+      }
+    },
+    "Forward": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前進"
+          }
+        }
+      }
+    },
+    "Globe": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "地球"
+          }
+        }
+      }
+    },
     "Go": {
       "localizations": {
         "zh-Hant": {
@@ -877,12 +1157,72 @@
         }
       }
     },
+    "Headphones": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "耳機"
+          }
+        }
+      }
+    },
+    "Hide keyboard": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隱藏鍵盤"
+          }
+        }
+      }
+    },
+    "Hide library": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隱藏書庫"
+          }
+        }
+      }
+    },
     "Highlight": {
       "localizations": {
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
             "value": "劃重點"
+          }
+        }
+      }
+    },
+    "Highlight paragraph": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "為段落劃重點"
+          }
+        }
+      }
+    },
+    "Highlight removed": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已移除重點"
+          }
+        }
+      }
+    },
+    "Highlighted": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已劃重點"
           }
         }
       }
@@ -897,12 +1237,42 @@
         }
       }
     },
+    "Highlights in this article": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這篇文章的重點"
+          }
+        }
+      }
+    },
+    "Highlights, from the Library": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "從書庫查看重點"
+          }
+        }
+      }
+    },
     "Hold a key for its accents, and tap the mic to speak instead of type.": {
       "localizations": {
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
             "value": "按住按鍵可輸入重音字母；點一下麥克風即可用說的代替打字。"
+          }
+        }
+      }
+    },
+    "House": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房子"
           }
         }
       }
@@ -947,6 +1317,26 @@
         }
       }
     },
+    "In Sites": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已在網站中"
+          }
+        }
+      }
+    },
+    "In Traditional Chinese": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "繁體中文介面"
+          }
+        }
+      }
+    },
     "In the browser, the bar stays put on anything that isn't an article, and a site you keep as an app gets a single row with its name.": {
       "localizations": {
         "zh-Hant": {
@@ -977,6 +1367,16 @@
         }
       }
     },
+    "Increase Contrast": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "增強對比"
+          }
+        }
+      }
+    },
     "It's waiting here": {
       "localizations": {
         "zh-Hant": {
@@ -1003,6 +1403,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "剛剛儲存"
+          }
+        }
+      }
+    },
+    "Just saved: %@": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "剛剛儲存：%@"
           }
         }
       }
@@ -1047,6 +1457,16 @@
         }
       }
     },
+    "Larger Text": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "放大文字"
+          }
+        }
+      }
+    },
     "Larger text": {
       "localizations": {
         "zh-Hant": {
@@ -1063,6 +1483,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "行距"
+          }
+        }
+      }
+    },
+    "Leaf": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "葉子"
+          }
+        }
+      }
+    },
+    "Letters": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字母"
           }
         }
       }
@@ -1107,6 +1547,16 @@
         }
       }
     },
+    "Loading": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在載入"
+          }
+        }
+      }
+    },
     "Look it up": {
       "localizations": {
         "zh-Hant": {
@@ -1127,12 +1577,62 @@
         }
       }
     },
+    "Mail": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "郵件"
+          }
+        }
+      }
+    },
+    "Map": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "地圖"
+          }
+        }
+      }
+    },
+    "Menus, lists and panels grow with the text size you choose in Settings. The page keeps its own size, set in the display settings, which now goes past twice as large.": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選單、列表和面板會隨著你在「設定」中選擇的文字大小放大。頁面則維持自己的大小，在顯示設定中調整，現在最大可超過原本的兩倍。"
+          }
+        }
+      }
+    },
+    "Microphone": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "麥克風"
+          }
+        }
+      }
+    },
     "Mono": {
       "localizations": {
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
             "value": "等寬"
+          }
+        }
+      }
+    },
+    "Moon": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "月亮"
           }
         }
       }
@@ -1157,12 +1657,42 @@
         }
       }
     },
+    "More symbols": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更多符號"
+          }
+        }
+      }
+    },
     "Move to Unread": {
       "localizations": {
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
             "value": "移到未讀"
+          }
+        }
+      }
+    },
+    "Moved to Unread": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已移到未讀"
+          }
+        }
+      }
+    },
+    "Music": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音樂"
           }
         }
       }
@@ -1187,12 +1717,32 @@
         }
       }
     },
+    "Newspaper": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "報紙"
+          }
+        }
+      }
+    },
     "Next": {
       "localizations": {
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
             "value": "下一步"
+          }
+        }
+      }
+    },
+    "Next keyboard": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下一個鍵盤"
           }
         }
       }
@@ -1317,12 +1867,32 @@
         }
       }
     },
+    "Numbers": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "數字"
+          }
+        }
+      }
+    },
     "OK": {
       "localizations": {
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
             "value": "好"
+          }
+        }
+      }
+    },
+    "On": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開啟"
           }
         }
       }
@@ -1377,6 +1947,16 @@
         }
       }
     },
+    "Opens %@": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打開 %@"
+          }
+        }
+      }
+    },
     "Opens app.jonbobrow.com": {
       "localizations": {
         "zh-Hant": {
@@ -1397,6 +1977,26 @@
         }
       }
     },
+    "PDF": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PDF"
+          }
+        }
+      }
+    },
+    "PDFs from Files": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "從「檔案」加入 PDF"
+          }
+        }
+      }
+    },
     "Page %lld": {
       "localizations": {
         "zh-Hant": {
@@ -1413,6 +2013,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "第 %1$lld 頁，共 %2$lld 頁"
+          }
+        }
+      }
+    },
+    "Page loaded": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "頁面已載入"
           }
         }
       }
@@ -1463,6 +2073,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "暫停"
+          }
+        }
+      }
+    },
+    "Pencil": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "鉛筆"
           }
         }
       }
@@ -1573,6 +2193,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "重新讀取以取得新的副本。"
+          }
+        }
+      }
+    },
+    "Reload": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新載入"
           }
         }
       }
@@ -1877,12 +2507,32 @@
         }
       }
     },
+    "Share a PDF from Files, Mail or any other app and choose Evening Reader, as you would a book. One with an outline gets a contents list in the reader.": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "從「檔案」、「郵件」或其他 App 分享 PDF，然後選擇 Evening Reader，就像分享書籍一樣。附有大綱的 PDF 在閱讀時會有目錄。"
+          }
+        }
+      }
+    },
     "Share this app": {
       "localizations": {
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
             "value": "分享這個 App"
+          }
+        }
+      }
+    },
+    "Shift": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shift"
           }
         }
       }
@@ -1913,6 +2563,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "顯示更多資訊"
+          }
+        }
+      }
+    },
+    "Shows the address": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "顯示網址"
           }
         }
       }
@@ -1997,6 +2657,16 @@
         }
       }
     },
+    "Star": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "星星"
+          }
+        }
+      }
+    },
     "Start reading": {
       "localizations": {
         "zh-Hant": {
@@ -2067,6 +2737,16 @@
         }
       }
     },
+    "Stopped listening": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已停止聆聽"
+          }
+        }
+      }
+    },
     "Support": {
       "localizations": {
         "zh-Hant": {
@@ -2117,6 +2797,16 @@
         }
       }
     },
+    "That doesn't look like a PDF.": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這看起來不像是 PDF。"
+          }
+        }
+      }
+    },
     "That doesn't look like a book Evening Reader can open.": {
       "localizations": {
         "zh-Hant": {
@@ -2163,6 +2853,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "內容超過裝置上模型一次能處理的長度，請試試較短的段落。"
+          }
+        }
+      }
+    },
+    "The Library opens on All, with every highlight a tap away at the top.": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "書庫會先顯示「全部」，頂端輕點一下即可查看所有重點。"
+          }
+        }
+      }
+    },
+    "The amber keyboard now types in more than fifty languages, from Français and Русский to हिन्दी, ไทย and 한국어. It offers the ones you've added in Settings: tap the globe to go to the next, or hold it to choose. Dictation listens in the language you're typing.": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "琥珀色鍵盤現在可輸入超過五十種語言，從 Français、Русский 到 हिन्दी、ไทย 和 한국어。鍵盤會提供你已在「設定」中加入的語言：點一下地球鍵切換到下一種，或按住來選擇。聽寫會以你正在輸入的語言聆聽。"
           }
         }
       }
@@ -2233,6 +2943,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "光色設定，就在頁面上"
+          }
+        }
+      }
+    },
+    "The keyboard, in your languages": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "鍵盤，支援你的語言"
           }
         }
       }
@@ -2317,6 +3037,26 @@
         }
       }
     },
+    "This PDF couldn't be opened.": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法打開這份 PDF。"
+          }
+        }
+      }
+    },
+    "This PDF is locked with a password.": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這份 PDF 已用密碼上鎖。"
+          }
+        }
+      }
+    },
     "This book couldn't be opened.": {
       "localizations": {
         "zh-Hant": {
@@ -2363,6 +3103,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "這部裝置不支援 Apple Intelligence。"
+          }
+        }
+      }
+    },
+    "This file isn't something Evening Reader knows how to open as a PDF.": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Evening Reader 無法將這個檔案當作 PDF 打開。"
           }
         }
       }
@@ -2497,12 +3247,32 @@
         }
       }
     },
+    "Video": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "影片"
+          }
+        }
+      }
+    },
     "Video, full screen": {
       "localizations": {
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
             "value": "影片全螢幕播放"
+          }
+        }
+      }
+    },
+    "VoiceOver throughout": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全面支援 VoiceOver"
           }
         }
       }
@@ -2587,6 +3357,16 @@
         }
       }
     },
+    "When your iPhone reads in Traditional Chinese, so does Evening Reader: every menu, panel and page of it, the tour, and Save to Evening Reader in the share sheet. What you read stays in the language it was written in.": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "當你的 iPhone 使用繁體中文時，Evening Reader 也會跟著改用繁體中文：每個選單、面板與頁面、導覽，以及分享表單中的「儲存到 Evening Reader」。你閱讀的內容則保留原本的語言。"
+          }
+        }
+      }
+    },
     "Why does this matter?": {
       "localizations": {
         "zh-Hant": {
@@ -2607,22 +3387,22 @@
         }
       }
     },
+    "With Increase Contrast on, the ink stands further from the page, and the quieter text and hairlines come forward, whatever the glow.": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開啟「增強對比」後，無論光色如何，文字與頁面的對比都會更明顯，較淡的文字和細線也會更清楚。"
+          }
+        }
+      }
+    },
     "Your library as notes": {
       "localizations": {
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
             "value": "書庫即筆記"
-          }
-        }
-      }
-    },
-    "Zhuyin": {
-      "localizations": {
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "注音"
           }
         }
       }

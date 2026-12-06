@@ -160,6 +160,9 @@ struct AmberEditMenu: View {
         }
         .clipShape(Capsule())
         .shadow(color: amber.color(0.0, opacity: 0.22), radius: 14, y: 4)
+        // One group of buttons, kept together in VoiceOver's order however the row is
+        // laid out — scrolled or not.
+        .accessibilityElement(children: .contain)
     }
 
     private var row: some View {
@@ -184,6 +187,9 @@ struct AmberEditMenu: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(EditMenuButtonStyle())
+                    // Set at a fixed size, since each item's width is measured from
+                    // it before the row is laid out; held down, it shows large.
+                    .accessibilityShowsLargeContentViewer()
                 }
             }
         }
@@ -235,6 +241,8 @@ struct AmberEditMenuOverlay: View {
         AmberEditMenu(actions: actions, width: width, perform: { action in
             if action == .copy {
                 CopiedFlash.show(over: placed, in: Self.window, palette: amber)
+                // The flash is a picture of the word; this is the word.
+                Speech.announce(String(localized: "Copied"))
             }
             perform(action)
         }, onPaste: onPaste)
@@ -302,6 +310,9 @@ struct SelectionGrips: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .coordinateSpace(.named(Self.space))
+        // Bigger handles for a thumb. VoiceOver moves a selection its own way, and an
+        // empty zone over the words would only be something to land on.
+        .accessibilityHidden(true)
     }
 
     /// Mid-drag the zones stay where the drag began: the page stops reporting the

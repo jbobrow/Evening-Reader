@@ -1,4 +1,5 @@
 import Foundation
+import NaturalLanguage
 
 /// Builds the reader document. Everything adjustable lives in CSS custom properties so
 /// the panel and type controls can be applied live, without reloading and losing the
@@ -111,10 +112,18 @@ struct ReaderRenderer {
             meta.append(escape(dateLine))
         }
         let coverImg = article.isBook ? coverImageTag(article) : ""
+        // The dot between items is drawn, not spoken: VoiceOver reads the line as a
+        // list of its parts rather than calling out every separator.
+        let metaLine = meta.enumerated().map { i, item in
+            i < meta.count - 1
+                ? "<span>\(item)<span aria-hidden=\"true\"> ·</span></span>"
+                : "<span>\(item)</span>"
+        }.joined()
+        let lang = language(of: article, body: body).map { " lang=\"\($0)\"" } ?? ""
 
         return """
         <!DOCTYPE html>
-        <html lang="en"\(paged ? " class=\"ag-paged\"" : "")>
+        <html\(lang)\(paged ? " class=\"ag-paged\"" : "")>
         <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
@@ -192,7 +201,6 @@ struct ReaderRenderer {
           flex-wrap: wrap;
           gap: 0 10px;
         }
-        header.ag-head .ag-meta span:not(:last-child)::after { content: " ·"; }
         header.ag-head hr { margin: 22px 0 0; }
         header.ag-head .ag-byline {
           font-family: -apple-system, ui-sans-serif, sans-serif;
@@ -385,8 +393,8 @@ struct ReaderRenderer {
           \(coverImg)
           <h1>\(escape(article.displayTitle))</h1>
           \(article.isBook ? bylineLine(article) : "")
-          <div class="ag-meta">\(meta.map { "<span>\($0)</span>" }.joined())</div>
-          <hr>
+          <div class="ag-meta">\(metaLine)</div>
+          <hr aria-hidden="true">
         </header>
         <article>
         \(body)
@@ -769,10 +777,59 @@ struct ReaderRenderer {
           }
           post("tap", 1);
         }, { passive: true });
+
+        // The paragraph a tap landed in. With VoiceOver, a double-tap on a paragraph is
+        // the way to act on it — there is no selecting by hand in a page like this one —
+        // so the app is told which paragraph it was and what it says, and offers what
+        // a selection would. Kept so that `highlightParagraph` can mark the same one.
+        var tappedBlock = null;
+        document.addEventListener("click", function (e) {
+          var t = e.target;
+          if (!t || !t.closest || t.closest("a, mark.ag-hl")) return;
+          var sel = window.getSelection ? String(window.getSelection()) : "";
+          if (sel.length) return;
+          var article = document.querySelector("article") || document.body;
+          var block = t.closest("p, li, blockquote, h1, h2, h3, h4, h5, h6, figcaption, pre, dd, dt, td");
+          if (!block || !article.contains(block)) return;
+          var text = (block.innerText || "").trim();
+          if (!text) return;
+          tappedBlock = block;
+          post("paragraph", text);
+        });
+        // Marks the paragraph last tapped, the way a hand selection over it would be:
+        // selected, captured by the highlighter, let go.
+        window.__agVO = {
+          highlightParagraph: function () {
+            if (!tappedBlock || !window.__agHL) return;
+            var range = document.createRange();
+            range.selectNodeContents(tappedBlock);
+            var sel = window.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(range);
+            window.__agHL.capture();
+            sel.removeAllRanges();
+          }
+        };
         </script>
         </body>
         </html>
         """
+    }
+
+    /// The language the reading is written in, so VoiceOver reads it in the right voice.
+    ///
+    /// Nothing saved records it, so it is worked out from the words: the title and the
+    /// opening stretch of the text, with the tags taken out. A guess the recogniser is
+    /// not sure of is no answer at all — the page then says nothing, and VoiceOver uses
+    /// its own, which beats announcing a Chinese book as English.
+    static func language(of article: SavedArticle, body: String) -> String? {
+        let sample = String(body.prefix(24_000))
+            .replacingOccurrences(of: "<[^>]*>", with: " ", options: .regularExpression)
+        let recognizer = NLLanguageRecognizer()
+        recognizer.processString(article.displayTitle + "\n" + sample)
+        guard let best = recognizer.languageHypotheses(withMaximum: 1).first,
+              best.value >= 0.6, best.key != .undetermined else { return nil }
+        return best.key.rawValue
     }
 
     private static func coverImageTag(_ article: SavedArticle) -> String {

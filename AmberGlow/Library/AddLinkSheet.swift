@@ -40,6 +40,7 @@ struct AddLinkPresentation<Sheet: View>: ViewModifier {
                     .environment(settings)
                     .environment(highlights)
                     .environment(sites)
+                    .modifier(CoverGround(settings: settings))
             }
         } else {
             content.sheet(isPresented: $isPresented) {
@@ -79,6 +80,30 @@ struct AmberFullScreenPresentation<Sheet: View>: ViewModifier {
                 .environment(settings)
                 .environment(highlights)
                 .environment(sites)
+                .modifier(CoverGround(settings: settings))
+        }
+    }
+}
+
+/// What a full-screen cover's own container shows: the glow, rather than the system's
+/// white.
+///
+/// The panel paints its own ground, but as the cover slides away the panel sits a
+/// couple of points below the top of its container, and whatever the container is shows
+/// through as a hairline riding the top edge down the glass. Dressed in the panel's
+/// surface, the container is the same amber there and the seam has nothing to show.
+///
+/// Handed the settings rather than finding them above it: the background is hosted
+/// apart from the panel, and on Mac, running the iPad build, the cover's environment
+/// isn't the window's — see `AmberItemPresentation.dressed`.
+struct CoverGround: ViewModifier {
+    let settings: DisplaySettings
+
+    func body(content: Content) -> some View {
+        content.presentationBackground {
+            GlowSurface(level: 0.9)
+                .environment(settings)
+                .environment(\.amber, settings.palette)
         }
     }
 }
@@ -113,6 +138,7 @@ struct AmberItemPresentation<Item: Identifiable, Sheet: View>: ViewModifier {
                 dressed(sheet(value))
                     .background(GlowSurface(level: 0.9))
                     .statusBarHidden(true)
+                    .modifier(CoverGround(settings: settings))
             }
         } else {
             content.sheet(item: $item) { value in
@@ -181,14 +207,17 @@ struct AddLinkSheet: View {
         VStack(alignment: .leading, spacing: isCompact ? 16 : 18) {
             HStack {
                 Text("Add a link")
-                    .font(.system(size: 22, weight: .semibold, design: .serif))
+                    .scaledFont(size: 22, weight: .semibold, design: .serif)
                     .foregroundStyle(amber.inkStrong)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
                 AmberIconButton(symbol: "xmark") { dismiss() }
             }
 
             VStack(alignment: .leading, spacing: 8) {
+                // The field says its own name to VoiceOver, so the caption isn't read twice.
                 AmberCaption(text: String(localized: "Web address"))
+                    .accessibilityHidden(true)
                 AmberTextField(text: $text,
                                isFocused: $focused,
                                placeholder: "example.com/article",
@@ -198,7 +227,7 @@ struct AddLinkSheet: View {
                                goLabel: String(localized: "Save"),
                                monospaced: true,
                                onSubmit: commit)
-                    .frame(height: 22)
+                    .frame(minHeight: 22)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 12)
                     .background(
@@ -207,9 +236,10 @@ struct AddLinkSheet: View {
                             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
                                 .strokeBorder(amber.rule, lineWidth: 1))
                     )
+                    .accessibilityLabel("Web address")
                 if let problem {
                     Text(problem)
-                        .font(.system(size: 12))
+                        .scaledFont(size: 12)
                         .foregroundStyle(amber.inkMuted)
                 }
             }
@@ -243,7 +273,7 @@ struct AddLinkSheet: View {
             VStack(alignment: .leading, spacing: 8) {
                 AmberCaption(text: String(localized: "Bringing in Safari's Reading List"))
                 Text("iOS keeps the Reading List private to Safari, so it can't be imported directly. In Safari, open a saved page, tap Share, and choose **Save to Evening Reader** — the article lands in this library, stripped down and lit.")
-                    .font(.system(size: 13))
+                    .scaledFont(size: 13)
                     .lineSpacing(3)
                     .foregroundStyle(amber.inkMuted)
                 Button("Show me how") { showGuide = true }
@@ -251,7 +281,7 @@ struct AddLinkSheet: View {
                     .padding(.top, 2)
                 if !library.usesAppGroup {
                     Text("Note: the shared app group isn't available in this build, so the share extension can't hand items over yet.")
-                        .font(.system(size: 12))
+                        .scaledFont(size: 12)
                         .foregroundStyle(amber.inkFaint)
                 }
             }
@@ -268,7 +298,9 @@ struct AddLinkSheet: View {
 
     private func commit() {
         guard let url = BrowserModel.url(from: text) else {
-            problem = String(localized: "That doesn't look like a web address.")
+            let message = String(localized: "That doesn't look like a web address.")
+            problem = message
+            Speech.announce(message)
             return
         }
         onAdd(url)

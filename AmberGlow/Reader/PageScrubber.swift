@@ -39,6 +39,12 @@ enum DocumentPager {
               var pct = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
               post({ page: page, total: total, percent: pct, spread: false, length: doc });
             },
+            // One page on or back, exactly: the next pair in a spread, a screenful in
+            // a column.
+            step: function (direction) {
+              if (paged() && window.__ag && window.__ag.turn) { window.__ag.turn(direction); return; }
+              window.scrollBy({ top: direction * (window.innerHeight || 1), behavior: "smooth" });
+            },
             autoScroll: function (v) {
               pager.velocity = v;
               if (v === 0) {
@@ -95,6 +101,8 @@ enum DocumentPager {
 /// — anchored in a corner, a drag toward the bezel has nowhere to go.
 struct PageScrubber: View {
     @Environment(\.amber) private var amber
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let page: Int
     let total: Int
@@ -112,6 +120,9 @@ struct PageScrubber: View {
     /// The page is a two-page spread — see `DisplaySettings.bookView` — so `page` is
     /// the left-hand one of the pair on the glass, and the readout names both.
     var spread = false
+    /// One page on (1) or back (−1), exactly, where the page can be asked for that —
+    /// VoiceOver's swipe. Without it a page is approximated from `scroll`; see `step`.
+    var turn: ((Int) -> Void)? = nil
     /// Points per second, signed. Zero stops.
     var scroll: (Double) -> Void
 
@@ -129,6 +140,12 @@ struct PageScrubber: View {
     /// gone once it settles.
     @State private var showing = true
     @State private var fadeTimer: Task<Void, Never>?
+    /// A page's worth of travel asked for by VoiceOver, running until it has covered it.
+    @State private var stepTimer: Task<Void, Never>?
+    /// When VoiceOver last asked for a page, and the word on where it landed — said once
+    /// the page has stopped, since the swipe itself is answered before it has moved.
+    @State private var steppedAt = Date.distantPast
+    @State private var landing: Task<Void, Never>?
 
     /// Seconds of stillness before the readout goes. Shorter than the track's own idle
     /// timeout, since this is only a number going away rather than a control closing.
@@ -138,7 +155,10 @@ struct PageScrubber: View {
     /// nothing to report is furniture, and this app puts its furniture away — the chrome
     /// already goes on a tap. Open, it stays: a control being used is not idle, whatever
     /// the page is doing.
-    private var isShowing: Bool { showing || isOpen || styleMenu }
+    ///
+    /// Under VoiceOver it stays. A faded control is not there to be found by a finger
+    /// moving over the glass, and nothing else says where the reader is.
+    private var isShowing: Bool { showing || isOpen || styleMenu || voiceOver }
 
     /// How far above the pill the thumb settles, where there is room for it.
     private let restAtFullSize: CGFloat = 188
@@ -220,7 +240,9 @@ struct PageScrubber: View {
                                        value: isOpen ? geo.size.height : 0)
             }
         }
-        .animation(.spring(response: 0.42, dampingFraction: 0.72), value: isOpen)
+        .animation(reduceMotion ? .easeOut(duration: 0.18)
+                                : .spring(response: 0.42, dampingFraction: 0.72),
+                   value: isOpen)
         .onChange(of: percent) { _, _ in
             reveal()
             // A scroll the reader made themselves — put the track away.
@@ -230,7 +252,48 @@ struct PageScrubber: View {
         }
         // Shown when the page arrives, so it is known to be there, then away.
         .onAppear { reveal() }
-        .onDisappear { idleTimer?.cancel(); pressTimer?.cancel(); fadeTimer?.cancel() }
+        .onDisappear {
+            idleTimer?.cancel(); pressTimer?.cancel(); fadeTimer?.cancel()
+            landing?.cancel()
+            if stepTimer != nil { stepTimer?.cancel(); stepTimer = nil; scroll(0) }
+        }
+        // Drawn to fixed proportions — a thumb that rides between guide lines — so it
+        // grows with the reader's text size only so far. Past that, holding a finger on
+        // the pill shows the readout large, as the system's own bars do.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        // To VoiceOver it is one control: where the reader is, swiped up or down a page
+        // at a time, with the percent/pages choice that a long press makes offered as an
+        // action instead.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Position")
+        .accessibilityValue(spokenPosition)
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: step(1)
+            case .decrement: step(-1)
+            @unknown default: break
+            }
+        }
+        .accessibilityAction(named: Text(style == .percent ? String(localized: "Pages")
+                                                           : String(localized: "Percent"))) {
+            choose(style == .percent ? .pages : .percent)
+        }
+        .onChange(of: spokenPosition) { _, now in
+            guard Date().timeIntervalSince(steppedAt) < 1.5 else { return }
+            landing?.cancel()
+            landing = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 300_000_000)
+                guard !Task.isCancelled else { return }
+                Speech.announce(now)
+            }
+        }
+    }
+
+    /// The readout, as it is read aloud.
+    private var spokenPosition: String {
+        style == .percent
+            ? String(localized: "\(Int((percent * 100).rounded())) percent")
+            : String(localized: "Page \(page) of \(total)")
     }
 
     /// The percent/pages chooser. It takes the pill's place rather than sitting above it:
@@ -252,7 +315,7 @@ struct PageScrubber: View {
     private func option(_ title: String, _ value: DisplaySettings.ProgressStyle) -> some View {
         let selected = style == value
         return Text(title)
-            .font(.system(size: 13, weight: selected ? .semibold : .regular))
+            .scaledFont(size: 13, weight: selected ? .semibold : .regular)
             .foregroundStyle(selected ? amber.color(0.92) : amber.ink)
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
@@ -284,10 +347,10 @@ struct PageScrubber: View {
     private var pill: some View {
         HStack(spacing: 7) {
             Image(systemName: "book.pages")
-                .font(.system(size: 14))
+                .scaledFont(size: 14)
             if !isOpen {
                 Text(shortLabel)
-                    .font(.system(size: 12.5, weight: .medium))
+                    .scaledFont(size: 12.5, weight: .medium)
                     .monospacedDigit()
             }
         }
@@ -300,6 +363,10 @@ struct PageScrubber: View {
         }
         .shadow(color: amber.color(0.0, opacity: 0.16), radius: 10, y: 4)
         .contentShape(Capsule())
+        .accessibilityShowsLargeContentViewer {
+            Image(systemName: "book.pages")
+            Text(shortLabel)
+        }
         // One gesture, timed by hand. Neither `.onTapGesture` nor `.onLongPressGesture`
         // survives here — over a web view WebKit's own recognisers take the touch — so
         // tap and long press are both measured from the zero-distance drag that does win.
@@ -336,16 +403,16 @@ struct PageScrubber: View {
         VStack(spacing: 1) {
             if style == .percent {
                 Text("\(Int((percent * 100).rounded()))%")
-                    .font(.system(size: 30, weight: .semibold, design: .serif))
+                    .scaledFont(size: 30, weight: .semibold, design: .serif)
                     .monospacedDigit()
                     .foregroundStyle(amber.inkStrong)
             } else {
                 Text(pageLabel)
-                    .font(.system(size: spread ? 24 : 30, weight: .semibold, design: .serif))
+                    .scaledFont(size: spread ? 24 : 30, weight: .semibold, design: .serif)
                     .monospacedDigit()
                     .foregroundStyle(amber.inkStrong)
                 Text("of \(total)")
-                    .font(.system(size: 11, weight: .medium))
+                    .scaledFont(size: 11, weight: .medium)
                     .foregroundStyle(amber.inkMuted)
             }
         }
@@ -406,7 +473,7 @@ struct PageScrubber: View {
 
     private func chevron(_ name: String) -> some View {
         Image(systemName: name)
-            .font(.system(size: 11, weight: .semibold))
+            .scaledFont(size: 11, weight: .semibold)
             .foregroundStyle(amber.color(0.52, opacity: 0.7))
             .padding(.vertical, 5)
     }
@@ -492,6 +559,38 @@ struct PageScrubber: View {
                 try? await Task.sleep(nanoseconds: UInt64((idleTimeout - idle) * 1_000_000_000))
                 if Task.isCancelled { return }
             }
+        }
+    }
+
+    /// One page on, or one back, for VoiceOver's swipe.
+    ///
+    /// The control only knows how to set the page moving, not where to put it down, so
+    /// a page is asked for as a speed held for a moment: a page's length over a quarter
+    /// of a second. Near enough a page in a column; a spread settles onto the nearer
+    /// pair when it stops, so there it is exactly one.
+    private func step(_ direction: Double) {
+        steppedAt = Date()
+        if let turn {
+            turn(direction > 0 ? 1 : -1)
+            return
+        }
+        let pageLength: Double
+        if spread, documentLength > 0, total > 1 {
+            pageLength = Double(documentLength) / Double(max(1, total / 2))
+        } else if documentLength > 0, total > 0 {
+            pageLength = Double(documentLength) / Double(total)
+        } else {
+            pageLength = max(320, Double(available))
+        }
+        let seconds = 0.25
+        steppedAt = Date()
+        stepTimer?.cancel()
+        scroll(direction * pageLength / seconds)
+        stepTimer = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            stepTimer = nil
+            scroll(0)
         }
     }
 

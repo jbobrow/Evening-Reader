@@ -104,9 +104,15 @@ struct SavedArticle: Codable, Identifiable, Hashable {
     /// was never fetched from a host. A book's synthetic identity url has no host worth
     /// printing; its author is what belongs there instead.
     var sourceLabel: String {
-        guard isBook else { return host }
-        return byline ?? String(localized: "Book")
+        if isBook { return byline ?? String(localized: "Book") }
+        if !hasWebAddress { return byline ?? String(localized: "PDF") }
+        return host
     }
+
+    /// Whether `url` is somewhere on the web. A book never is, and neither is a PDF that
+    /// came in as a file: each is saved under an identity made up for it, which is
+    /// nothing to copy as a link or open in the browser.
+    var hasWebAddress: Bool { url.scheme?.lowercased().hasPrefix("http") == true }
 
     var displayTitle: String { title.isEmpty ? host : title }
 }

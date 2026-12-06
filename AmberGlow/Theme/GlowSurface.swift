@@ -19,6 +19,8 @@ struct GlowSurface: View {
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
+        // Light, not content: nothing here for VoiceOver to find.
+        .accessibilityHidden(true)
     }
 }
 
@@ -43,6 +45,7 @@ struct BacklightBloom: View {
             .blendMode(.plusLighter)
             .opacity(0.55)
             .allowsHitTesting(false)
+            .accessibilityHidden(true)
         }
     }
 }
@@ -58,6 +61,7 @@ struct PixelGrid: View {
             .opacity(opacity)
             .blendMode(.multiply)
             .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 
     /// 64pt tile carrying a 3-device-pixel lattice, so the whole screen costs ~2k tiles.
@@ -122,6 +126,7 @@ struct CardFace: View {
             RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
                 .strokeBorder(amber.color(0.62, opacity: 0.5), lineWidth: 1)
         }
+        .accessibilityHidden(true)
     }
 }
 

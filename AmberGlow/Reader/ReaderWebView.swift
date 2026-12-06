@@ -85,6 +85,8 @@ struct ReaderWebView: UIViewRepresentable {
     var onProgress: (Double) -> Void
     var onOpenLink: (URL) -> Void
     var onTap: () -> Void
+    /// The text of a paragraph that was tapped — VoiceOver's way to act on one.
+    var onParagraph: (String) -> Void = { _ in }
     var onSelection: (WebSelection?) -> Void
     var onPages: (PageReport) -> Void
     /// The id of the `.ag-chapter` section currently at the top of the screen, for a
@@ -314,6 +316,8 @@ struct ReaderWebView: UIViewRepresentable {
                 if let anchor = dict["value"] as? String { parent.onChapter(anchor) }
             case "tap":
                 parent.onTap()
+            case "paragraph":
+                if let text = dict["value"] as? String { parent.onParagraph(text) }
             case "highlight":
                 guard let text = dict["text"] as? String, !text.isEmpty else { return }
                 let chapter = (dict["chapter"] as? String).flatMap { $0.isEmpty ? nil : $0 }

@@ -841,6 +841,9 @@
     if (tag === "IMG") {
       var src = imageSource(node);
       var alt = attr(node, "alt");
+      // An empty alt is the author saying the picture is decoration. Kept, so VoiceOver
+      // passes over it instead of reading out a file name.
+      var hadAlt = !!(node.hasAttribute && node.hasAttribute("alt"));
       var w = parseInt(attr(node, "width") || "0", 10);
       var h = parseInt(attr(node, "height") || "0", 10);
       stripAttributes(node);
@@ -849,7 +852,7 @@
         return;
       }
       node.setAttribute("src", src);
-      if (alt) node.setAttribute("alt", alt);
+      if (alt || hadAlt) node.setAttribute("alt", alt);
       node.setAttribute("loading", "lazy");
       return;
     }

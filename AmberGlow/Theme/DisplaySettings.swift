@@ -151,6 +151,13 @@ final class DisplaySettings {
         bookView = defaults.object(forKey: Self.prefix + "bookView") as? Bool ?? true
         fullWidthShut = defaults.object(forKey: Self.prefix + "fullWidthShut") as? Bool ?? false
         presets = defaults.data(forKey: Self.prefix + "presets").map(Self.decodePresets) ?? []
+        contrastWatch = NotificationCenter.default.addObserver(
+            forName: UIAccessibility.darkerSystemColorsStatusDidChangeNotification,
+            object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.increaseContrast = UIAccessibility.isDarkerSystemColorsEnabled
+            }
+        }
     }
 
     /// The saved glows, one at a time. Decoded as a whole, one entry this build cannot
@@ -212,8 +219,14 @@ final class DisplaySettings {
     }
 
     var palette: AmberPalette {
-        AmberPalette(warmth: warmth, glow: glow, contrast: contrast, polarity: polarity)
+        AmberPalette(warmth: warmth, glow: glow, contrast: contrast, polarity: polarity,
+                     increasedContrast: increaseContrast)
     }
+
+    /// The system's Increase Contrast, followed as it changes. Read by `palette`; never
+    /// written to the store, since it is the device's setting and not the reader's.
+    private(set) var increaseContrast = UIAccessibility.isDarkerSystemColorsEnabled
+    @ObservationIgnored private var contrastWatch: NSObjectProtocol?
 
     /// Body point size the reader and the lists share.
     var bodyPointSize: Double { 17.0 * textScale }

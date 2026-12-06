@@ -10,6 +10,9 @@ struct DetailPane: View {
     @Environment(\.controlsTrailing) private var controlsTrailing
     @Environment(\.controlsRailed) private var controlsRailed
     @Environment(\.cameraStrip) private var cameraStrip
+    /// With VoiceOver the bar stays up: a tap on the page is VoiceOver's to have, and
+    /// the bar is how a reader without sight finds their way back off the page.
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
     let article: SavedArticle?
     @Binding var showLibrary: Bool
@@ -67,6 +70,8 @@ struct DetailPane: View {
     @State private var panel: ReaderPanel?
     /// The mark whose card is open — just made, or just tapped.
     @State private var openMark: Highlight?
+    /// A paragraph double-tapped with VoiceOver, whose actions are up — see `paragraphMenu`.
+    @State private var paragraph: String?
     /// Whether there is a model on this device to ask. Read when a selection appears
     /// rather than while the callout is being laid out — the answer can change while the
     /// app is open, but not between one frame and the next.
@@ -110,6 +115,8 @@ struct DetailPane: View {
                         Hairline()
                     }
                     .background { HeightReader(height: $barHeight) }
+                    // Read first: what is open, and the way back off it.
+                    .accessibilitySortPriority(2)
                     .transition(.move(edge: .top).combined(with: .opacity))
                 }
             } else {
@@ -130,7 +137,13 @@ struct DetailPane: View {
             }
         }
         // An article opens to the page alone; a tap brings the bar.
-        .onAppear { if article != nil { chromeVisible = false } }
+        .onAppear {
+            if article != nil && !voiceOver { chromeVisible = false }
+            if article != nil { offerParagraphHint() }
+        }
+        .onChange(of: voiceOver) { _, on in
+            if on { withAnimation(.easeOut(duration: 0.2)) { chromeVisible = true } }
+        }
         .preference(key: PageHasSelection.self, value: selection != nil || gripping)
         // Folded shut, the buttons stand in the camera band beside the page, the way
         // to the drawer first — see `CameraStrip`.
@@ -144,11 +157,13 @@ struct DetailPane: View {
         // Another article taking its place is a new one starting, not a pause.
         .onChange(of: article?.id) { _, id in
             if id == nil { loadedBody = nil; putDown() } else { sitting = ReadingSitting() }
-            if id != nil { chromeVisible = false }
+            if id != nil && !voiceOver { chromeVisible = false }
+            if id != nil { offerParagraphHint() }
         }
         .onChange(of: showLibrary) { _, open in
             if open { putDown() } else { ReviewPrompter.shared.cancelPendingRequest() }
         }
+        .overlay { paragraphMenu }
         .overlay { markCard }
         .modifier(PageCover(isPresented: $showHighlights) {
             if let article {
@@ -237,6 +252,7 @@ struct DetailPane: View {
                 onRemove: {
                     highlights.remove(mark.id, from: article)
                     closeMark()
+                    Speech.announce(String(localized: "Highlight removed"))
                 },
                 onClose: closeMark,
                 onNote: { note in highlights.setNote(note, on: mark.id, in: article) }
@@ -245,6 +261,59 @@ struct DetailPane: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .transition(.move(edge: .bottom).combined(with: .opacity))
         }
+    }
+
+    /// What can be done with a paragraph, for a reader using VoiceOver.
+    ///
+    /// Words in a page like this cannot be selected with VoiceOver, so a selection's
+    /// callout is never reached. A double-tap on a paragraph brings this instead: the
+    /// same things, done to the whole paragraph. Keeping it goes the way a hand selection
+    /// does — the page marks it and the card opens for a note.
+    @ViewBuilder
+    private var paragraphMenu: some View {
+        if let text = paragraph, let article {
+            ZStack {
+                AmberScrim { closeParagraph() }
+                AmberMenu(items: paragraphActions(text, in: article)) { closeParagraph() }
+                    .fixedSize()
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private func paragraphActions(_ text: String, in article: SavedArticle) -> [AmberMenuItem] {
+        var items = [AmberMenuItem(title: String(localized: "Highlight paragraph"), symbol: "highlighter") {
+            bridge.runJavaScript("window.__agVO && window.__agVO.highlightParagraph();")
+        }]
+        if AppleIntelligence.isAvailable {
+            items.append(AmberMenuItem(title: String(localized: "Ask AI"), symbol: "sparkles") {
+                panel = .ask(passage: text, title: article.displayTitle)
+            })
+        }
+        items.append(AmberMenuItem(title: String(localized: "Copy paragraph"), symbol: "doc.on.doc") {
+            UIPasteboard.general.string = text
+            Speech.announce(String(localized: "Copied"))
+        })
+        return items
+    }
+
+    /// The first few articles opened with VoiceOver say how to keep a passage, since
+    /// nothing on the page can say it.
+    private func offerParagraphHint() {
+        guard voiceOver else { return }
+        let key = "a11y.paragraphHints"
+        let given = UserDefaults.standard.integer(forKey: key)
+        guard given < 3 else { return }
+        UserDefaults.standard.set(given + 1, forKey: key)
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            Speech.announce(String(localized: "Double-tap a paragraph to highlight, copy or ask about it."))
+        }
+    }
+
+    private func closeParagraph() {
+        withAnimation(.easeOut(duration: 0.16)) { paragraph = nil }
     }
 
     private func closeMark() {
@@ -361,6 +430,7 @@ struct DetailPane: View {
     /// closing the card without typing leaves a plain one.
     private func keep(_ mark: Highlight, in article: SavedArticle) {
         highlights.add(mark, to: article)
+        Speech.announce(String(localized: "Highlighted"))
         withAnimation(.drawer) { openMark = mark }
     }
 
@@ -382,6 +452,7 @@ struct DetailPane: View {
     }
 
     private func toggleChrome() {
+        guard !voiceOver else { return }
         withAnimation(.easeOut(duration: 0.2)) { chromeVisible.toggle() }
     }
 
@@ -444,7 +515,8 @@ struct DetailPane: View {
     /// — or last, with the rest, on glass held in one hand (`controlsTrailing`), where
     /// it points at the drawer rather than back along the way to it.
     private var drawerButton: some View {
-        AmberIconButton(symbol: controlsTrailing || controlsRailed ? "sidebar.left" : drawerSymbol) {
+        AmberIconButton(symbol: controlsTrailing || controlsRailed ? "sidebar.left" : drawerSymbol,
+                        label: String(localized: "Library")) {
             withAnimation(.drawer) { showLibrary = true }
         }
     }
@@ -456,16 +528,22 @@ struct DetailPane: View {
 
                 VStack(alignment: .leading, spacing: 1) {
                     Text(article.displayTitle)
-                        .font(.system(size: 13, weight: .semibold, design: .serif))
+                        .scaledFont(size: 13, weight: .semibold, design: .serif)
                         .lineLimit(1)
-                        .foregroundStyle(amber.ink)
+                        .inkStyle(amber.ink, emojiIn: article.displayTitle)
                     Text(article.sourceLabel)
-                        .font(.system(size: 10, weight: .medium))
+                        .scaledFont(size: 10, weight: .medium)
                         .tracking(0.5)
                         .lineLimit(1)
                         .foregroundStyle(amber.inkFaint)
                 }
                 .padding(.leading, controlsTrailing || controlsRailed ? 4 : 6)
+                // The title, where it is from, and how far in — the hairline under the
+                // bar, said rather than drawn.
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(article.displayTitle)
+                .accessibilityValue(Text("\(article.sourceLabel), \(Int((liveProgress * 100).rounded()))% read"))
+                .accessibilityAddTraits(.isHeader)
 
                 Spacer(minLength: 12)
 
@@ -489,6 +567,7 @@ struct DetailPane: View {
                     .animation(.linear(duration: 0.12), value: liveProgress)
             }
             .frame(height: 2)
+            .accessibilityHidden(true)
         }
     }
 
@@ -500,18 +579,26 @@ struct DetailPane: View {
         // there is something to keep: an always-present button that opens an
         // empty list is a button that says nothing about the page you are on.
         if highlights.count(for: article) > 0 {
-            AmberIconButton(symbol: "highlighter") { showHighlights = true }
+            AmberIconButton(symbol: "highlighter", label: String(localized: "Highlights in this article")) {
+                showHighlights = true
+            }
         }
         // A book has no page of its own to open in the browser — what the globe
         // button opens for everything else — so it gets the one piece of chrome
         // that means something instead: its contents.
         if article.isBook {
             AmberIconButton(symbol: "list.bullet") { showContents = true }
-        } else {
+        } else if article.isPDF, !chapters.isEmpty {
+            // A PDF with an outline of its own has contents too.
+            AmberIconButton(symbol: "list.bullet") { showContents = true }
+        }
+        if !article.isBook, article.hasWebAddress {
+            // A PDF that came in as a file has no page to go to either.
             AmberIconButton(symbol: "globe") { onOpenLink(article.url) }
         }
         AmberIconButton(symbol: article.isArchived ? "tray.and.arrow.up" : "archivebox") {
             library.setArchived(article, !article.isArchived)
+            Speech.announce(article.isArchived ? String(localized: "Moved to Unread") : String(localized: "Archived"))
             if !article.isArchived { onDismissArticle() }
         }
     }
@@ -528,10 +615,10 @@ struct DetailPane: View {
             VStack(spacing: 18) {
                 AmberSpinner()
                 Text("Fetching from iCloud…")
-                    .font(.system(size: 15, design: .serif))
+                    .scaledFont(size: 15, design: .serif)
                     .foregroundStyle(amber.inkMuted)
                 Text(article.sourceLabel)
-                    .font(.system(size: 11, weight: .medium))
+                    .scaledFont(size: 11, weight: .medium)
                     .tracking(0.6)
                     .foregroundStyle(amber.inkFaint)
             }
@@ -559,7 +646,25 @@ struct DetailPane: View {
                                   highlights: highlights.list(for: article),
                                   pager: pdfPager)
                         .id(article.id)
-                        .task(id: article.id) { liveProgress = article.lastScroll }
+                        .accessibilitySortPriority(1)
+                        .task(id: article.id) {
+                            liveProgress = article.lastScroll
+                            // The outline is read off this thread: a long PDF is a
+                            // long file to open a second time.
+                            chapters = []
+                            let fileURL = library.documentURL(for: article)
+                            let found = await Task.detached(priority: .utility) {
+                                PDFFile.contents(of: fileURL)
+                            }.value
+                            if !Task.isCancelled { chapters = found }
+                        }
+                        .modifier(AddLinkPresentation(isCompact: isCompact, isPresented: $showContents) {
+                            ContentsSheet(article: article, chapters: chapters,
+                                          currentAnchor: PDFFile.currentAnchor(in: chapters, at: page - 1)) { chapter in
+                                guard let index = PDFFile.pageIndex(of: chapter) else { return }
+                                pdfPager.reveal(pageIndex: index)
+                            }
+                        })
                         // The app's own callout, over a PDF as over an article.
                         .overlay {
                             GeometryReader { geo in
@@ -597,7 +702,8 @@ struct DetailPane: View {
                                      style: Binding(get: { settings.progressStyle },
                                                     set: { settings.progressStyle = $0 }),
                                      available: pageHeight,
-                                     documentLength: documentLength) { velocity in
+                                     documentLength: documentLength,
+                                     turn: { pdfPager.turn($0) }) { velocity in
                             pdfPager.autoScroll(velocity)
                         }
                         .padding(.trailing, 16)
@@ -613,6 +719,15 @@ struct DetailPane: View {
 
         case .pending:
             settingType(for: article)
+
+        case .failed where article.isPDF && !article.hasWebAddress:
+            // Came in as a file, so there is no page to offer in the browser instead.
+            message(icon: "text.badge.xmark",
+                    title: String(localized: "This PDF couldn't be opened."),
+                    detail: library.lastError ?? String(localized: "Something about this file's contents wasn't readable.")) {
+                Button("Try again") { library.retry(article) }
+                    .buttonStyle(AmberButtonStyle(kind: .solid))
+            }
 
         case .failed where article.isBook:
             message(icon: "text.badge.xmark",
@@ -670,10 +785,10 @@ struct DetailPane: View {
         VStack(spacing: 18) {
             AmberSpinner()
             Text(article.isBook ? "Opening the book…" : "Setting the type…")
-                .font(.system(size: 15, design: .serif))
+                .scaledFont(size: 15, design: .serif)
                 .foregroundStyle(amber.inkMuted)
             Text(article.sourceLabel)
-                .font(.system(size: 11, weight: .medium))
+                .scaledFont(size: 11, weight: .medium)
                 .tracking(0.6)
                 .foregroundStyle(amber.inkFaint)
         }
@@ -712,6 +827,11 @@ struct DetailPane: View {
                 onProgress: { p in noteProgress(p, in: article) },
                 onOpenLink: onOpenLink,
                 onTap: toggleChrome,
+                onParagraph: { text in
+                    guard voiceOver, selection == nil else { return }
+                    withAnimation(.easeOut(duration: 0.16)) { paragraph = text }
+                    Speech.screenChanged()
+                },
                 onSelection: noteSelection,
                 onPages: { report in
                     page = report.page
@@ -733,6 +853,8 @@ struct DetailPane: View {
                 bridge: bridge
             )
             .id(article.id)
+            // The page before the scrubber that sits over its corner.
+            .accessibilitySortPriority(1)
             .task(id: article.id) {
                 liveProgress = article.lastScroll
                 chapters = article.isBook ? BookContents.read(for: article, store: .shared) : []
@@ -801,7 +923,8 @@ struct DetailPane: View {
                              // A spread's length is its width, which a page count
                              // taken in screen heights would understate.
                              documentLength: pageSpread ? documentLength : 0,
-                             spread: pageSpread) { velocity in
+                             spread: pageSpread,
+                             turn: { bridge.runJavaScript("window.__agPager && window.__agPager.step(\($0));") }) { velocity in
                     bridge.runJavaScript("window.__agPager && window.__agPager.autoScroll(\(velocity));")
                 }
                 .padding(.trailing, 16)
@@ -820,13 +943,15 @@ struct DetailPane: View {
                                         @ViewBuilder actions: () -> Actions) -> some View {
         VStack(spacing: 14) {
             Image(systemName: icon)
-                .font(.system(size: 30, weight: .light))
+                .scaledFont(size: 30, weight: .light)
                 .foregroundStyle(amber.inkFaint)
+                .accessibilityHidden(true)
             Text(title)
-                .font(.system(size: 19, weight: .medium, design: .serif))
+                .scaledFont(size: 19, weight: .medium, design: .serif)
                 .foregroundStyle(amber.inkStrong)
+                .accessibilityAddTraits(.isHeader)
             Text(detail)
-                .font(.system(size: 13))
+                .scaledFont(size: 13)
                 .lineSpacing(3)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(amber.inkMuted)
@@ -867,21 +992,22 @@ struct DetailPane: View {
                 Button { onOpenArticle(current) } label: {
                     VStack(spacing: 4) {
                         Text("Continue")
-                            .font(.system(size: 11, weight: .semibold))
+                            .scaledFont(size: 11, weight: .semibold)
                             .tracking(1.2)
                             .textCase(.uppercase)
                             .foregroundStyle(amber.inkFaint)
                         Text(current.displayTitle)
-                            .font(.system(size: isCompact ? 15 : 17, design: .serif))
-                            .foregroundStyle(amber.inkMuted)
+                            .scaledFont(size: isCompact ? 15 : 17, design: .serif)
                             .lineLimit(2)
                             .multilineTextAlignment(.center)
+                            .inkStyle(amber.inkMuted, emojiIn: current.displayTitle)
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(Text("Continue: \(current.displayTitle)"))
                 .padding(.horizontal, 26)
                 .padding(.top, isCompact ? 18 : 26)
             }
@@ -927,6 +1053,8 @@ struct AmberSpinner: View {
             }
         }
         .frame(width: 34, height: 34)
+        // The words beside it say what is being waited for.
+        .accessibilityHidden(true)
         .task {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 70_000_000)

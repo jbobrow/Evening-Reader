@@ -66,14 +66,16 @@ struct PanelControls: View {
                                        set: { settings.warmth = $0 }),
                         leadingSymbol: "lightbulb",
                         trailingSymbol: "flame",
-                        trackGradient: Self.warmthTrack(settings))
+                        trackGradient: Self.warmthTrack(settings),
+                        valueLabel: { _ in settings.palette.warmthName })
         }
         labelled(String(localized: "Brightness"), value: percent(settings.glow)) {
             AmberSlider(value: Binding(get: { settings.glow },
                                        set: { settings.glow = $0 }),
                         range: 0.05...1,
                         leadingSymbol: "sun.min",
-                        trailingSymbol: "sun.max")
+                        trailingSymbol: "sun.max",
+                        valueLabel: { percent($0) })
         }
         labelled(String(localized: "Contrast"), value: percent(settings.contrast)) {
             AmberSlider(value: Binding(get: { settings.contrast },
@@ -85,7 +87,7 @@ struct PanelControls: View {
         group(String(localized: "Saved glows")) {
             if settings.presets.isEmpty {
                 Text("Keep a glow you like and it will wait here.")
-                    .font(.system(size: 12.5))
+                    .scaledFont(size: 12.5)
                     .foregroundStyle(amber.inkFaint)
             } else {
                 FlowLayout(spacing: 8, lineSpacing: 8) {
@@ -105,6 +107,7 @@ struct PanelControls: View {
             HStack(spacing: 10) {
                 Button(settings.currentIsSaved ? "Saved" : "Save this glow") {
                     withAnimation(.easeOut(duration: 0.18)) { settings.savePreset() }
+                    Speech.announce(String(localized: "Saved"))
                 }
                 .buttonStyle(AmberButtonStyle(kind: .outline, size: 13))
                 .disabled(settings.currentIsSaved)
@@ -133,13 +136,15 @@ struct PanelControls: View {
         } label: {
             VStack(spacing: 7) {
                 Image(systemName: polarity.symbol)
-                    .font(.system(size: 20, weight: .medium))
+                    .scaledFont(size: 20, weight: .medium)
+                    .accessibilityHidden(true)
                 Text(polarity.label)
-                    .font(.system(size: 13, weight: .semibold))
+                    .scaledFont(size: 13, weight: .semibold)
             }
             .foregroundStyle(probe.ink)
+            .padding(.vertical, 10)
             .frame(maxWidth: .infinity)
-            .frame(height: 78)
+            .frame(minHeight: 78)
             .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(probe.page))
             .overlay {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -161,22 +166,25 @@ struct PanelControls: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Advanced")
-                            .font(.system(size: 14, weight: .medium))
+                            .scaledFont(size: 14, weight: .medium)
                             .foregroundStyle(amber.ink)
                         Text("Pixel grid, backlight bloom")
-                            .font(.system(size: 12))
+                            .scaledFont(size: 12)
                             .foregroundStyle(amber.inkFaint)
                     }
                     Spacer()
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 13, weight: .semibold))
+                        .scaledFont(size: 13, weight: .semibold)
                         .foregroundStyle(amber.inkFaint)
                         .rotationEffect(.degrees(showAdvanced ? 90 : 0))
+                        .accessibilityHidden(true)
                 }
                 .padding(.top, 14)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            // The chevron's turn, in words.
+            .accessibilityValue(showAdvanced ? String(localized: "Expanded") : String(localized: "Collapsed"))
             .overlay(alignment: .top) { Hairline() }
 
             if showAdvanced {
@@ -207,24 +215,28 @@ struct PanelControls: View {
         labelled(String(localized: "Size"), value: String(format: "%.0f pt", settings.bodyPointSize)) {
             AmberSlider(value: Binding(get: { settings.textScale },
                                        set: { settings.textScale = $0 }),
-                        range: 0.8...1.9,
-                        ticks: 7,
+                        // To 41pt: past twice the default, for a reader who needs it.
+                        range: 0.8...2.4,
+                        ticks: 9,
                         leadingSymbol: "textformat.size.smaller",
-                        trailingSymbol: "textformat.size.larger")
+                        trailingSymbol: "textformat.size.larger",
+                        valueLabel: { _ in Self.points(settings.bodyPointSize) })
         }
         labelled(String(localized: "Leading"), value: String(format: "%.2f", settings.lineHeight)) {
             AmberSlider(value: Binding(get: { settings.lineHeight },
                                        set: { settings.lineHeight = $0 }),
                         range: 1.25...2.05,
                         leadingSymbol: "arrow.up.and.down.text.horizontal",
-                        trailingSymbol: "arrow.up.and.down")
+                        trailingSymbol: "arrow.up.and.down",
+                        valueLabel: { String(format: "%.2f", $0) })
         }
         if showsColumn {
             labelled(String(localized: "Column"), value: String(format: "%.0f pt", settings.readerColumnPoints)) {
                 AmberSlider(value: Binding(get: { settings.measure },
                                            set: { settings.measure = $0 }),
                             leadingSymbol: "arrow.right.and.line.vertical.and.arrow.left",
-                            trailingSymbol: "arrow.left.and.line.vertical.and.arrow.right")
+                            trailingSymbol: "arrow.left.and.line.vertical.and.arrow.right",
+                            valueLabel: { _ in Self.points(settings.readerColumnPoints) })
             }
         }
         // Only on glass that folds. Anywhere else there is no crease to set a gutter
@@ -236,7 +248,7 @@ struct PanelControls: View {
                                               set: { settings.bookView = $0 }),
                                 title: String(localized: "Two-page spread"))
                     Text("The crease is the gutter. Swipe, or tap near either edge, to turn the page.")
-                        .font(.system(size: 12.5))
+                        .scaledFont(size: 12.5)
                         .lineSpacing(2)
                         .foregroundStyle(amber.inkFaint)
                 }
@@ -252,13 +264,17 @@ struct PanelControls: View {
         } label: {
             VStack(spacing: 2) {
                 Text(verbatim: "Ag")
-                    .font(.system(size: 24, design: face.design))
+                    .scaledFont(size: 24, design: face.design)
+                    .accessibilityHidden(true)
                 Text(face.label)
-                    .font(.system(size: 11, weight: .medium))
+                    .scaledFont(size: 11, weight: .medium)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
             }
             .foregroundStyle(amber.ink)
+            .padding(.vertical, 8)
             .frame(maxWidth: .infinity)
-            .frame(height: 64)
+            .frame(minHeight: 64)
             .background {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(chosen ? amber.color(0.93, opacity: 0.6) : .clear)
@@ -290,9 +306,10 @@ struct PanelControls: View {
                 AmberCaption(text: String(localized: "Sample"))
                 Spacer()
                 Button("Show another") {
-                    withAnimation(.easeOut(duration: 0.2)) {
-                        quoteIndex = (quoteIndex + 1) % SpecimenQuote.all.count
-                    }
+                    let next = (quoteIndex + 1) % SpecimenQuote.all.count
+                    withAnimation(.easeOut(duration: 0.2)) { quoteIndex = next }
+                    // The new line is beside the button, not on it.
+                    Speech.announce(SpecimenQuote.all[next].spoken)
                 }
                 .buttonStyle(AmberButtonStyle(kind: .quiet, size: 12))
             }
@@ -315,12 +332,14 @@ struct PanelControls: View {
                 // Set the way the reader sets a byline, so the window reads as a small
                 // page rather than as a swatch with a caption.
                 Text(quote.credit)
-                    .font(.system(size: 10, weight: .medium))
+                    .scaledFont(size: 10, weight: .medium)
                     .tracking(0.6)
                     .textCase(.uppercase)
                     .foregroundStyle(amber.inkMuted)
                     .contentTransition(.opacity)
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(quote.spoken)
             .padding(16)
             .background {
                 ZStack {
@@ -383,6 +402,8 @@ struct PanelControls: View {
                     .padding(.trailing, 7)
             }
         }
+        // A picture of the palette, with nothing in it to press or read out.
+        .accessibilityHidden(true)
     }
 
     static func warmthTrack(_ settings: DisplaySettings) -> LinearGradient {
@@ -400,6 +421,11 @@ struct PanelControls: View {
 
     private func percent(_ v: Double) -> String { "\(Int((v * 100).rounded()))%" }
 
+    /// "17 points", for VoiceOver, where the panel shows "17 pt".
+    static func points(_ v: Double) -> String {
+        String(localized: "\(Int(v.rounded())) points")
+    }
+
     @ViewBuilder
     private func group<Content: View>(_ title: String,
                                       @ViewBuilder content: () -> Content) -> some View {
@@ -415,14 +441,17 @@ struct PanelControls: View {
         VStack(alignment: .leading, spacing: 7) {
             HStack {
                 Text(title)
-                    .font(.system(size: 14, weight: .medium))
+                    .scaledFont(size: 14, weight: .medium)
                     .foregroundStyle(amber.ink)
                 Spacer()
                 Text(value)
-                    .font(.system(size: 12, weight: .medium, design: .monospaced))
+                    .scaledFont(size: 12, weight: .medium, design: .monospaced)
                     .foregroundStyle(amber.inkFaint)
             }
+            // The slider says both itself: its name, and its value as it moves.
+            .accessibilityHidden(true)
             content()
+                .accessibilityLabel(title)
         }
     }
 }
@@ -436,6 +465,9 @@ struct PanelControls: View {
 struct SpecimenQuote {
     let text: String
     let credit: String
+
+    /// The line and who wrote it, as VoiceOver reads them: the credit's dot is a pause.
+    var spoken: String { text + " " + credit.replacingOccurrences(of: " · ", with: ", ") }
 
     static let all: [SpecimenQuote] = [
         SpecimenQuote(

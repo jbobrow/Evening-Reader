@@ -18,6 +18,9 @@ struct AmberTextField: UIViewRepresentable {
     var goLabel: String = String(localized: "Go")
     var monospaced: Bool = false
     var fontSize: CGFloat = 16
+    /// A search field's prompt is the only label it has, so it is set a step darker
+    /// than the hint in a field that has a caption over it.
+    var strongPlaceholder: Bool = false
     var onSubmit: () -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -57,7 +60,7 @@ struct AmberTextField: UIViewRepresentable {
     func updateUIView(_ field: UITextField, context: Context) {
         context.coordinator.parent = self
         if field.text != text { field.text = text }
-        apply(style: field)
+        apply(style: field, typeSize: context.environment.dynamicTypeSize)
         Self.removeEditMenu(from: field)
         context.coordinator.refreshKeyboard(self)
 
@@ -78,16 +81,34 @@ struct AmberTextField: UIViewRepresentable {
         }
     }
 
-    private func apply(style field: UITextField) {
-        let font: UIFont = monospaced
-            ? .monospacedSystemFont(ofSize: fontSize, weight: .regular)
-            : .systemFont(ofSize: fontSize)
-        field.font = font
+    /// As tall as a line of its type, whatever width it is given. Sized by its font and not
+    /// by what it is offered, so a call site's `minHeight` holds it at the bar's height at
+    /// the usual text size and lets it grow with a larger one.
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextField, context: Context) -> CGSize? {
+        guard let width = proposal.width else { return nil }
+        return CGSize(width: width, height: ceil(typeFont(for: context.environment.dynamicTypeSize).lineHeight))
+    }
+
+    /// What is typed here is read back, so it follows the reader's text size.
+    private func typeFont(for typeSize: DynamicTypeSize) -> UIFont {
+        let size = AmberType.scaled(fontSize, for: typeSize)
+        return monospaced
+            ? .monospacedSystemFont(ofSize: size, weight: .regular)
+            : .systemFont(ofSize: size)
+    }
+
+    private func apply(style field: UITextField, typeSize: DynamicTypeSize) {
+        let font = typeFont(for: typeSize)
+        if field.font != font { field.font = font; field.invalidateIntrinsicContentSize() }
+        // The field says what it is for even once it has text in it, when the
+        // placeholder is no longer there to say so.
+        field.accessibilityLabel = placeholder
         field.textColor = UIColor(palette.ink)
         field.tintColor = UIColor(palette.inkStrong)
         field.attributedPlaceholder = NSAttributedString(
             string: placeholder,
-            attributes: [.foregroundColor: UIColor(palette.inkFaint), .font: font]
+            attributes: [.foregroundColor: UIColor(strongPlaceholder ? palette.inkMuted : palette.inkFaint),
+                         .font: font]
         )
     }
 
@@ -123,6 +144,10 @@ struct AmberTextField: UIViewRepresentable {
             switch key {
             case .char(let s):
                 field.insertText(s)
+            case .composed(let s, let rule):
+                AmberComposer.type(s, rule: rule, into: field)
+            case .uncompose(let rule):
+                AmberComposer.backspace(rule: rule, in: field)
             case .space:
                 field.insertText(" ")
             case .dotCom:

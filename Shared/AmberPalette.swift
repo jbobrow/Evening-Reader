@@ -26,6 +26,10 @@ struct AmberPalette: Equatable {
     /// Separation between ink and page, 0.0 soft … 1.0 crisp.
     var contrast: Double = 0.30
     var polarity: Polarity = .paper
+    /// The system's Increase Contrast. Not a setting of the app's own and never saved: it
+    /// holds the ink apart from the page however softly the reader has set the glow, and
+    /// takes the quieter inks — secondary text, captions, hairlines — further down the ramp.
+    var increasedContrast = false
 
     /// What to call the current warmth. Lives here rather than in the panel so that a
     /// saved preset can name itself the same way the slider does.
@@ -49,7 +53,7 @@ struct AmberPalette: Equatable {
 
     /// Maps a UI level (0 ink … 1 brightest) through contrast, polarity and glow.
     private func luminance(_ level: Double) -> Double {
-        let c = lerp(0.55, 1.55, contrast)
+        let c = lerp(0.55, 1.55, increasedContrast ? max(contrast, 0.72) : contrast)
         var l = 0.5 + (clamp01(level) - 0.5) * c
         l = clamp01(l)
         switch polarity {
@@ -101,16 +105,25 @@ struct AmberPalette: Equatable {
 
     var ink: Color { color(0.045) }          // body text
     var inkStrong: Color { color(0.0) }      // titles
-    var inkMuted: Color { color(0.34) }      // secondary text
-    var inkFaint: Color { color(0.52) }      // tertiary text, disabled
-    var rule: Color { color(0.68) }          // hairlines
+    var inkMuted: Color { color(mutedLevel) }  // secondary text
+    var inkFaint: Color { color(faintLevel) }  // tertiary text, disabled
+    var rule: Color { color(ruleLevel) }       // hairlines
     var fill: Color { color(0.76) }          // control tracks
+    /// A search field: a well a little brighter than the page, so what is typed in it
+    /// has more under it, drawn round with a line that can be seen as an edge.
+    var searchWell: Color { color(0.93) }
+    var searchRule: Color { color(faintLevel) }
     var fillActive: Color { color(0.18) }    // selected control
 
     var pageHex: String { hex(0.88) }
     var inkHex: String { hex(0.045) }
-    var inkMutedHex: String { hex(0.34) }
-    var ruleHex: String { hex(0.68) }
+    var inkMutedHex: String { hex(mutedLevel) }
+    var ruleHex: String { hex(ruleLevel) }
+
+    // Where the quieter inks sit on the ramp. Further down it under Increase Contrast.
+    private var mutedLevel: Double { increasedContrast ? 0.22 : 0.34 }
+    private var faintLevel: Double { increasedContrast ? 0.34 : 0.52 }
+    private var ruleLevel: Double { increasedContrast ? 0.52 : 0.68 }
     var pageRaisedHex: String { hex(0.955) }
     var pageDimHex: String { hex(0.80) }
     var inkStrongHex: String { hex(0.0) }

@@ -4,6 +4,11 @@ import UIKit
 /// The keys the panel's own keyboard can send.
 enum AmberKey: Hashable {
     case char(String)
+    /// A key that joins with what stands before the caret: a jamo into its syllable, a
+    /// Telex key onto its word. The rule names how — see `AmberComposer`.
+    case composed(String, rule: String)
+    /// Backspace taking the last piece of a letter rather than the whole of it.
+    case uncompose(rule: String)
     case shift
     case backspace
     case plane(AmberKeyboard.Plane)
@@ -60,14 +65,52 @@ struct AmberKeyboard: View {
     /// so a hold on it offers its accents in the same case. Shift has let go by then.
     @State private var lastTyped: String?
     @State private var accents: AccentPopup?
-    @StateObject private var dictation = AmberDictation()
-    /// Chinese typed by its sounds, in Zhuyin — see `ZhuyinComposer`. Which board is
-    /// up is kept for every field, the way a reader who types in Chinese expects to
-    /// find it where they left it.
-    @AppStorage("amberKeyboard.zhuyin") private var zhuyinOn = false
+    /// Chinese typed by its sounds, in Zhuyin — see `ZhuyinComposer`. It is one of the
+    /// board's languages, reached by the globe like any other; what sets it apart is
+    /// that its keys spell into the strip, and a word is chosen from there.
     @StateObject private var zhuyin = ZhuyinComposer()
     /// Whether the strip's candidates have been opened out over the keys.
     @State private var candidatesOpen = false
+    /// The list of languages a hold on the globe opens.
+    @State private var languages: LanguagePopup?
+    @StateObject private var dictation = AmberDictation()
+    /// The languages on offer, and the one the board is in — which every field's board
+    /// shares, and which is still the one it is in tomorrow.
+    @State private var layouts = AmberKeyboardLayout.enabled()
+    @AppStorage("keyboardLanguage") private var language = ""
+
+    private var layout: AmberKeyboardLayout {
+        layouts.first { $0.id == language } ?? layouts.first ?? .english
+    }
+
+    /// How many pieces have been typed into the letter at the caret, which is how many
+    /// backspace will take one at a time before it goes back to taking letters whole.
+    @State private var pieces = 0
+
+    /// How the layout's keys join up, if they do. An address is not Vietnamese, and
+    /// Telex would put marks on it; Korean has no other way to be typed at all.
+    private var composeRule: String? {
+        guard let rule = layout.compose else { return nil }
+        return rule == "telex" && showsDotCom ? nil : rule
+    }
+
+    private var usesZhuyin: Bool { composeRule == "zhuyin" }
+
+    /// What the rows of keys and the bottom row stand in, below the strip — which the
+    /// candidates take over when they are opened out.
+    private static let keysHeight: CGFloat = 4 * keyHeight + 3 * 7
+
+    /// A letter key.
+    private func type(_ letter: String) {
+        if usesZhuyin, plane == .letters {
+            typeZhuyin(letter)
+        } else if let rule = composeRule, plane == .letters {
+            pieces += 1
+            send(.composed(letter, rule: rule))
+        } else {
+            send(.char(letter))
+        }
+    }
 
     /// The board's own coordinate space, which the keys report their holds in and the
     /// accent popup is laid out in.
@@ -75,13 +118,22 @@ struct AmberKeyboard: View {
 
     private var amber: AmberPalette { palette }
 
+    /// The language the mic listens for. Where the board has several, the one it is in:
+    /// a reader on the French keys is about to speak French. Where it has one, that says
+    /// nothing — English is also what the board falls back to — so the system's.
+    private var spokenLanguage: String? { layouts.count > 1 ? layout.id : nil }
+
     // MARK: - Metrics
 
     /// Width available to a row of keys, once the board's own padding is taken off.
     private var rowWidth: CGFloat { max(0, boardWidth - 12) }
 
-    /// What one letter key in the top row comes out at — ten of them and nine gaps.
-    private var keyWidth: CGFloat { max(0, (rowWidth - 9 * gap) / 10) }
+    /// What one letter key comes out at: the layout's longest row — ten keys, in English —
+    /// and the gaps between them, filling the width.
+    private var keyWidth: CGFloat {
+        let columns = CGFloat(layout.columns)
+        return max(0, (rowWidth - (columns - 1) * gap) / columns)
+    }
 
     private let gap: CGFloat = 6
 
@@ -92,45 +144,44 @@ struct AmberKeyboard: View {
     static let height: CGFloat = 8 + 31 + 4 * keyHeight + 4 * 7 + 6
     static let keyHeight: CGFloat = 46
 
-    /// Shift and backspace take whatever is left of the third row once its seven letters
-    /// have kept the width the top row gave them, so a key is the same size wherever it
-    /// sits. On a wide panel that would leave two enormous slabs, so they stop at 74.
+    /// A fourth row of letters does not make the board taller — the field above it
+    /// would lose a row of its own — so the keys give up a little height each instead,
+    /// and the five rows stand where four did.
+    private var isTall: Bool { plane == .letters && layout.letters.count > 3 }
+    private var rowHeight: CGFloat { isTall ? 36.4 : Self.keyHeight }
+    private var rowGap: CGFloat { isTall ? 6 : 7 }
+
+    /// Shift and backspace take whatever is left of the third row once its letters — seven,
+    /// in English — have kept the width the top row gave them, so a key is the same size
+    /// wherever it sits. On a wide panel that would leave two enormous slabs, so they stop
+    /// at 74.
     private var modifierWidth: CGFloat {
+        // The numbers and symbols are the same rows in every language.
+        guard plane == .letters else { return footModifierWidth }
         guard keyWidth > 0 else { return 74 }
-        return max(38, min(74, (rowWidth - 8 * gap - 7 * keyWidth) / 2))
+        let letters = CGFloat(layout.letters[layout.letters.count - 1].count)
+        // Twelve keys across leaves the last row's letters little enough as it is.
+        let least: CGFloat = layout.columns >= 12 ? 32 : 38
+        return max(least, min(74, (rowWidth - (letters + 1) * gap - letters * keyWidth) / 2))
     }
 
-    /// Whether the Zhuyin board is offered at all: to readers who read Traditional
-    /// Chinese, by the languages they have asked for or the keyboards they have added.
-    /// Simplified Chinese is typed by Pinyin, which this is not.
-    static let offersZhuyin: Bool = {
-        let languages = Locale.preferredLanguages
-            + UITextInputMode.activeInputModes.compactMap(\.primaryLanguage)
-        return languages.contains { language in
-            ["zh-Hant", "zh-TW", "zh-HK", "zh-MO"].contains { language.hasPrefix($0) }
-        }
-    }()
+    /// The bottom row is the same in every language — the globe is pressed again and
+    /// again to go round them, and must not move from under the finger. So its keys are
+    /// sized as the English board's are, whatever the letters above are doing.
+    private var footKeyWidth: CGFloat { max(0, (rowWidth - 9 * gap) / 10) }
 
-    private var usesZhuyin: Bool {
-        zhuyinOn && Self.offersZhuyin && !ZhuyinLexicon.shared.isEmpty
+    private var footModifierWidth: CGFloat {
+        guard footKeyWidth > 0 else { return 74 }
+        return max(38, min(74, (rowWidth - 8 * gap - 7 * footKeyWidth) / 2))
     }
 
-    /// Zhuyin has four rows of letters where English has three, so on its board the keys
-    /// are shorter and the top row runs eleven across — the same board, the same height.
-    private let zhuyinGap: CGFloat = 4
-    private let zhuyinRowGap: CGFloat = 6
-    private var zhuyinKeyWidth: CGFloat { max(0, (rowWidth - 10 * zhuyinGap) / 11) }
-    private static let zhuyinKeyHeight: CGFloat = (4 * keyHeight + 3 * 7 - 4 * 6) / 5
-    /// What the rows of keys stand in, below the strip — which the candidates take over
-    /// when they are opened out.
-    private static let keysHeight: CGFloat = 4 * keyHeight + 3 * 7
-
-    private static let zhuyinRows: [[String]] = [
-        ["ㄅ", "ㄉ", "ˇ", "ˋ", "ㄓ", "ˊ", "˙", "ㄚ", "ㄞ", "ㄢ", "ㄦ"],
-        ["ㄆ", "ㄊ", "ㄍ", "ㄐ", "ㄔ", "ㄗ", "ㄧ", "ㄛ", "ㄟ", "ㄣ"],
-        ["ㄇ", "ㄋ", "ㄎ", "ㄑ", "ㄕ", "ㄘ", "ㄨ", "ㄜ", "ㄠ", "ㄤ"],
-        ["ㄈ", "ㄌ", "ㄏ", "ㄒ", "ㄖ", "ㄙ", "ㄩ", "ㄝ", "ㄡ", "ㄥ"]
-    ]
+    /// Backspace alone on the third row, where the script has no Shift, takes what Shift
+    /// would have had as well — up to the same limit.
+    private var backspaceWidth: CGFloat {
+        guard plane == .letters, !layout.hasShift, keyWidth > 0 else { return modifierWidth }
+        let letters = CGFloat(layout.letters[layout.letters.count - 1].count)
+        return max(38, min(74, rowWidth - letters * gap - letters * keyWidth))
+    }
 
     /// True where the bottom row's fixed keys would not leave the space bar room to be
     /// a space bar — every phone in portrait.
@@ -141,9 +192,7 @@ struct AmberKeyboard: View {
     private var rows: [[String]] {
         switch plane {
         case .letters:
-            return [["q","w","e","r","t","y","u","i","o","p"],
-                    ["a","s","d","f","g","h","j","k","l"],
-                    ["z","x","c","v","b","n","m"]]
+            return layout.letters
         case .numbers where usesZhuyin:
             // Chinese is punctuated full width, the way the system's Zhuyin board does.
             return [["1","2","3","4","5","6","7","8","9","0"],
@@ -156,40 +205,63 @@ struct AmberKeyboard: View {
         case .numbers:
             return [["1","2","3","4","5","6","7","8","9","0"],
                     ["-","/",":",";","(",")","$","&","@","\""],
-                    [".",",","?","!","'"]]
+                    layout.marks ?? Self.footMarks]
         case .symbols:
             return [["[","]","{","}","#","%","^","*","+","="],
                     ["_","\\","|","~","<",">","€","£","¥","•"],
-                    [".",",","?","!","'"]]
+                    layout.marks ?? Self.footMarks]
         }
     }
 
+    private static let footMarks = [".", ",", "?", "!", "'"]
+
+    /// How far a row of letters is set in from both edges. A row a key short of the
+    /// longest is set in as a typewriter's is; one shorter still is centred, its keys the
+    /// width the longest row gave them. The third row is flanked, not set in.
+    private func inset(of row: [String], at index: Int) -> CGFloat {
+        guard plane == .letters, index < layout.letters.count - 1 else { return 0 }
+        let short = layout.columns - row.count
+        guard short > 1 else { return short == 1 ? 22 : 0 }
+        // A row three or more short has room to spare, and the scripts that have such
+        // rows have the widest letters — a Tamil vowel sign is drawn beside the dotted
+        // circle it would sit by — so its keys take some of the room.
+        let count = CGFloat(row.count)
+        let width = short > 2 ? min(keyWidth * 1.4, (rowWidth - (count - 1) * gap) / count) : keyWidth
+        return max(0, (rowWidth - count * width - (count - 1) * gap) / 2)
+    }
+
     var body: some View {
-        VStack(spacing: 7) {
+        VStack(spacing: rowGap) {
             editStrip
             if candidatesOpen && !zhuyin.candidates.isEmpty {
                 candidateGrid
-            } else if usesZhuyin && plane == .letters {
-                zhuyinKeys
             } else {
                 ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                     HStack(spacing: gap) {
-                        if index == 2 { leadingRowKey }
+                        if index == rows.count - 1 { leadingRowKey }
                         ForEach(row, id: \.self) { key in
                             AmberKeyCap(label: display(key), palette: amber,
                                         hold: hold(for: key)) {
                                 lastTyped = display(key)
-                                send(.char(display(key)))
+                                type(display(key))
+                                if shifted && !capsLocked { shifted = false }
+                            }
+                            // A hold is no way in to the accents with VoiceOver; they are the
+                            // key's actions instead, and type the accented letter outright.
+                            .accents(alternates(for: display(key))) { accent in
+                                lastTyped = accent
+                                send(.char(accent))
                                 if shifted && !capsLocked { shifted = false }
                             }
                         }
-                        if index == 2 { backspaceKey }
+                        if index == rows.count - 1 { backspaceKey }
                     }
-                    .padding(.horizontal, index == 1 && plane == .letters ? 22 : 0)
+                    .padding(.horizontal, inset(of: row, at: index))
                 }
-                bottomRow(height: Self.keyHeight)
+                bottomRow
             }
         }
+        .environment(\.amberKeyHeight, rowHeight)
         .padding(.horizontal, 6)
         .padding(.top, 8)
         .padding(.bottom, 6)
@@ -199,11 +271,20 @@ struct AmberKeyboard: View {
                 AccentPopupView(popup: accents, palette: amber)
                     .offset(x: accents.frame.minX, y: accents.frame.minY)
                     .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+        .overlay(alignment: .topLeading) {
+            if let languages {
+                LanguagePopupView(popup: languages, palette: amber)
+                    .offset(x: languages.frame.minX, y: languages.frame.minY)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
             }
         }
         .coordinateSpace(name: Self.space)
-        // Put away with the mic still open: there is no field left to type into. The same
-        // goes for Chinese still being composed, which has nowhere left to go.
+        // Put away with the mic still open: there is no field left to type into.
+        // The same goes for Chinese still being composed, which has nowhere left to go.
         .onDisappear {
             dictation.cancel()
             zhuyin.reset()
@@ -211,6 +292,11 @@ struct AmberKeyboard: View {
         }
         .onChange(of: zhuyin.isComposing) { _, composing in
             if !composing { candidatesOpen = false }
+        }
+        // A keyboard added in Settings is on the board by the time the reader is back.
+        .onAppear { layouts = AmberKeyboardLayout.enabled() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
+            layouts = AmberKeyboardLayout.enabled()
         }
         .background {
             ZStack {
@@ -235,6 +321,10 @@ struct AmberKeyboard: View {
             // as the likeliest sentence, so it lands before the key does.
             commitComposition()
         }
+        switch key {
+        case .composed, .uncompose, .shift, .plane: break
+        default: pieces = 0
+        }
         onKey(key)
     }
 
@@ -250,7 +340,7 @@ struct AmberKeyboard: View {
         if let settled = zhuyin.type(character) { onKey(.char(settled)) }
     }
 
-    private func choose(_ candidate: ZhuyinComposer.Candidate) {
+    private func take(_ candidate: ZhuyinComposer.Candidate) {
         onKey(.char(zhuyin.choose(candidate)))
     }
 
@@ -260,11 +350,6 @@ struct AmberKeyboard: View {
             return
         }
         send(.space)
-    }
-
-    private func pressBackspace() {
-        if zhuyin.isComposing { zhuyin.backspace(); return }
-        send(.backspace)
     }
 
     private func pressGo() {
@@ -299,7 +384,7 @@ struct AmberKeyboard: View {
                     if showsAutofill {
                         stripKey(String(localized: "AutoFill"), symbol: "key.fill", .autofill)
                     }
-                    if AmberDictation.isOffered {
+                    if AmberDictation.isOffered(in: spokenLanguage) {
                         micKey
                     }
                 }
@@ -310,7 +395,7 @@ struct AmberKeyboard: View {
 
     private var micKey: some View {
         Button {
-            dictation.start { send(.dictation($0)) }
+            dictation.start(in: spokenLanguage) { send(.dictation($0)) }
         } label: {
             Image(systemName: "mic")
                 .font(.system(size: 14, weight: .medium))
@@ -408,7 +493,10 @@ struct AmberKeyboard: View {
 
     @ViewBuilder
     private var leadingRowKey: some View {
-        if plane == .letters {
+        if plane == .letters && !layout.hasShift {
+            // One case, so nothing for Shift to do: the row is letters and backspace.
+            EmptyView()
+        } else if plane == .letters {
             AmberKeyCap(symbol: capsLocked ? "capslock.fill" : (shifted ? "shift.fill" : "shift"),
                         palette: amber, kind: .modifier, width: modifierWidth,
                         isActive: shifted || capsLocked) {
@@ -417,21 +505,36 @@ struct AmberKeyboard: View {
                 else { shifted = true }
                 send(.shift)
             }
+            .spoken(String(localized: "Shift"),
+                    value: capsLocked ? String(localized: "Caps lock") : (shifted ? String(localized: "On") : nil))
         } else {
             AmberKeyCap(label: plane == .numbers ? "#+=" : "123",
                         palette: amber, kind: .modifier, width: modifierWidth) {
                 plane = plane == .numbers ? .symbols : .numbers
                 send(.plane(plane))
             }
+            .spoken(plane == .numbers ? String(localized: "More symbols") : String(localized: "Numbers"))
         }
     }
 
     private var backspaceKey: some View {
         AmberKeyCap(symbol: "delete.left", palette: amber, kind: .modifier,
-                    width: modifierWidth, repeats: true) { pressBackspace() }
+                    width: backspaceWidth, repeats: true) {
+            // Chinese being spelt loses its last key; nothing has reached the field yet.
+            if zhuyin.isComposing {
+                zhuyin.backspace()
+            // A syllable just typed comes apart the way it went together.
+            } else if pieces > 0, composeRule == "hangul" {
+                pieces -= 1
+                send(.uncompose(rule: "hangul"))
+            } else {
+                send(.backspace)
+            }
+        }
+            .spoken(String(localized: "Delete"))
     }
 
-    private func bottomRow(height: CGFloat) -> some View {
+    private var bottomRow: some View {
         // On a phone the fixed keys add up to more than the row has, and the space bar is
         // what gets squeezed out. The keys that stay step down, and the one that puts the
         // keyboard away goes entirely: on a phone it is the least earned key on the board,
@@ -439,76 +542,55 @@ struct AmberKeyboard: View {
         // it. What it leaves behind goes to the space bar.
         HStack(spacing: gap) {
             AmberKeyCap(label: plane == .letters ? "123" : (usesZhuyin ? "ㄅㄆㄇ" : "ABC"),
-                        palette: amber, kind: .modifier, width: modifierWidth, height: height) {
+                        palette: amber, kind: .modifier, width: footModifierWidth) {
                 plane = plane == .letters ? .numbers : .letters
                 send(.plane(plane))
             }
-            if Self.offersZhuyin {
-                languageKey(height: height)
+            .spoken(plane == .letters ? String(localized: "Numbers") : String(localized: "Letters"))
+            // Only where there is somewhere to go: with one language, no key.
+            if layouts.count > 1 {
+                // A tap goes on to the next language; a hold lists them all, to be slid
+                // to. So the tap waits for the finger to lift — it may be a hold yet.
+                AmberKeyCap(symbol: "globe", palette: amber, kind: .modifier,
+                            width: isNarrow ? footKeyWidth : 52,
+                            hold: languageHold, actsOnRelease: true) {
+                    let index = layouts.firstIndex { $0.id == layout.id } ?? 0
+                    choose(layouts[(index + 1) % layouts.count])
+                }
+                .spoken(String(localized: "Next keyboard"), value: layout.name)
+                // With VoiceOver the list is the key's actions, one to a language.
+                .accents(layouts.map(\.name)) { name in
+                    if let chosen = layouts.first(where: { $0.name == name }) { choose(chosen) }
+                }
             }
             if showsDotCom {
                 AmberKeyCap(label: ".", palette: amber, kind: .modifier,
-                            width: isNarrow ? keyWidth : 52, height: height) {
+                            width: isNarrow ? footKeyWidth : 52) {
                     send(.char("."))
                 }
             }
-            AmberKeyCap(label: String(localized: "space"), palette: amber, kind: .space,
-                        height: height) { pressSpace() }
+            // With more than one language the space bar says which the board is in.
+            AmberKeyCap(label: layouts.count > 1 ? layout.name : String(localized: "space"),
+                        palette: amber, kind: .space) { pressSpace() }
+                .spoken(String(localized: "space"))
             if showsDotCom {
                 AmberKeyCap(label: ".com", palette: amber, kind: .modifier,
-                            width: isNarrow ? 62 : 74, height: height) {
+                            width: isNarrow ? 62 : 74) {
                     send(.dotCom)
                 }
             }
             AmberKeyCap(label: zhuyin.isComposing ? String(localized: "Confirm") : goLabel,
                         palette: amber, kind: .go,
-                        width: isNarrow ? 72 : 92, height: height) { pressGo() }
+                        width: isNarrow ? 72 : 92) { pressGo() }
             if !isNarrow {
                 AmberKeyCap(symbol: "keyboard.chevron.compact.down",
-                            palette: amber, kind: .modifier, width: 60, height: height) { send(.hide) }
+                            palette: amber, kind: .modifier, width: 60) { send(.hide) }
+                    .spoken(String(localized: "Hide keyboard"))
             }
         }
     }
 
     // MARK: - Zhuyin
-
-    /// The Zhuyin board, in the standard Taiwanese order: the tones sit in the top row
-    /// where the number keys would be, and the last row ends in backspace.
-    private var zhuyinKeys: some View {
-        let h = Self.zhuyinKeyHeight
-        let w = zhuyinKeyWidth
-        return VStack(spacing: zhuyinRowGap) {
-            ForEach(Array(Self.zhuyinRows.enumerated()), id: \.offset) { index, row in
-                HStack(spacing: zhuyinGap) {
-                    ForEach(row, id: \.self) { symbol in
-                        AmberKeyCap(label: symbol, palette: amber, width: w, height: h) {
-                            typeZhuyin(symbol)
-                        }
-                    }
-                    if index == 3 {
-                        AmberKeyCap(symbol: "delete.left", palette: amber, kind: .modifier,
-                                    width: w, height: h, repeats: true) { pressBackspace() }
-                    }
-                }
-                .frame(maxWidth: .infinity)
-            }
-            bottomRow(height: h)
-        }
-    }
-
-    /// The way between the English board and the Zhuyin one: 中 to go to Chinese, 英 to
-    /// come back, as Taiwanese keyboards have always marked it.
-    private func languageKey(height: CGFloat) -> some View {
-        AmberKeyCap(label: usesZhuyin ? "英" : "中", palette: amber, kind: .modifier,
-                    width: isNarrow ? 40 : 52, height: height) {
-            commitComposition()
-            zhuyinOn.toggle()
-            plane = .letters
-            shifted = false
-            capsLocked = false
-        }
-        .accessibilityLabel(usesZhuyin ? Text("English") : Text("Zhuyin"))
-    }
 
     /// The strip while Chinese is being composed: the likeliest sentence first, with the
     /// syllable still being spelt after it, then the other ways to write the leading
@@ -524,7 +606,7 @@ struct AmberKeyboard: View {
                         }
                         ForEach(Array(zhuyin.candidates.prefix(60).enumerated()),
                                 id: \.offset) { index, candidate in
-                            Button { choose(candidate) } label: {
+                            Button { take(candidate) } label: {
                                 if index == 0 {
                                     compositionCell(text: candidate.value,
                                                     trailing: zhuyin.pending.text)
@@ -584,7 +666,7 @@ struct AmberKeyboard: View {
         ScrollView(.vertical, showsIndicators: false) {
             FlowRows(spacing: 6) {
                 ForEach(Array(zhuyin.candidates.enumerated()), id: \.offset) { index, candidate in
-                    Button { choose(candidate) } label: {
+                    Button { take(candidate) } label: {
                         Text(candidate.value)
                             .font(.system(size: 20))
                             .foregroundStyle(index == 0 ? amber.color(0.92) : amber.inkStrong)
@@ -611,26 +693,63 @@ struct AmberKeyboard: View {
 
     private func display(_ key: String) -> String {
         guard plane == .letters, shifted || capsLocked else { return key }
-        return key.uppercased()
+        return layout.shifted(key)
+    }
+
+    // MARK: - Languages
+
+    private func choose(_ layout: AmberKeyboardLayout) {
+        // Chinese still being composed belongs to the board being left.
+        commitComposition()
+        shifted = false
+        capsLocked = false
+        language = layout.id
+        plane = .letters
+        pieces = 0
+    }
+
+    private var languageHold: KeyHold {
+        KeyHold(
+            begin: { key in openLanguages(over: key) },
+            move: { point in
+                guard var popup = languages else { return }
+                popup.select(at: point)
+                if popup.selected != languages?.selected { languages = popup }
+            },
+            end: {
+                defer { languages = nil }
+                guard let popup = languages, layouts.indices.contains(popup.selected) else { return }
+                choose(layouts[popup.selected])
+            }
+        )
+    }
+
+    /// The list stands on the globe key and has only the board to stand in — the
+    /// keyboard's window ends where the board does — so past a handful of languages it
+    /// goes to a second column rather than off the top.
+    private func openLanguages(over key: CGRect) {
+        let inset: CGFloat = 4
+        let row: CGFloat = 36
+        let rows = max(1, min(layouts.count, Int((key.minY - 6 - inset * 2) / row)))
+        let columns = Int((Double(layouts.count) / Double(rows)).rounded(.up))
+        let cell = min(168, (boardWidth - 8 - inset * 2) / CGFloat(columns))
+        let size = CGSize(width: cell * CGFloat(columns) + inset * 2,
+                          height: row * CGFloat(rows) + inset * 2)
+        let x = max(4, min(key.minX - inset, boardWidth - 4 - size.width))
+        let y = max(2, key.minY - 4 - size.height)
+        languages = LanguagePopup(names: layouts.map(\.name),
+                                  frame: CGRect(origin: CGPoint(x: x, y: y), size: size),
+                                  rows: rows, cell: CGSize(width: cell, height: row), inset: inset,
+                                  selected: layouts.firstIndex { $0.id == layout.id } ?? 0)
     }
 
     // MARK: - Accents
 
-    /// What a hold on a key offers, after the system keyboard's own English layout. The
-    /// key has already typed its own character by the time the popup is up — keys go on
-    /// touch down, so fast typing never comes out of order — and choosing one swaps it.
-    private static let alternates: [String: [String]] = [
-        "a": ["à", "á", "â", "ä", "æ", "ã", "å", "ā"],
-        "c": ["ç", "ć", "č"],
-        "e": ["è", "é", "ê", "ë", "ē", "ė", "ę"],
-        "i": ["î", "ï", "í", "ī", "į", "ì"],
-        "l": ["ł"],
-        "n": ["ñ", "ń"],
-        "o": ["ô", "ö", "ò", "ó", "œ", "ø", "ō", "õ"],
-        "s": ["ß", "ś", "š"],
-        "u": ["û", "ü", "ù", "ú", "ū"],
-        "y": ["ÿ"],
-        "z": ["ž", "ź", "ż"],
+    /// What a hold on a number or a mark offers, after the system keyboard's own. A
+    /// letter's accents are its language's, and come with the layout. The key has already
+    /// typed its own character by the time the popup is up — keys go on touch down, so
+    /// fast typing never comes out of order — and choosing one swaps it.
+    private static let marks: [String: [String]] = [
         "0": ["°"],
         "-": ["–", "—", "•"],
         "/": ["\\"],
@@ -644,16 +763,22 @@ struct AmberKeyboard: View {
         "%": ["‰"]
     ]
 
-    private static func alternates(for typed: String) -> [String] {
-        let lower = typed.lowercased()
-        guard let options = alternates[lower] else { return [] }
+    private func alternates(for typed: String) -> [String] {
+        let lower = layout.lowercased(typed)
+        guard let options = layout.accents[lower] ?? Self.marks[lower] else { return [] }
         guard typed != lower else { return options }
         // Capitals, where a letter has one of its own — ß does not.
-        return options.compactMap { $0.uppercased().count == 1 ? $0.uppercased() : nil }
+        return options.compactMap {
+            let capital = layout.uppercased($0)
+            return capital.count == 1 ? capital : nil
+        }
     }
 
     private func hold(for key: String) -> KeyHold? {
-        guard Self.alternates[key] != nil else { return nil }
+        // Under Shift a key may be another letter altogether, with its own to offer.
+        let shown = display(key)
+        guard layout.accents[key] != nil || Self.marks[key] != nil
+                || layout.accents[shown] != nil || Self.marks[shown] != nil else { return nil }
         return KeyHold(
             begin: { keyFrame in openAccents(over: keyFrame) },
             move: { point in
@@ -673,7 +798,7 @@ struct AmberKeyboard: View {
 
     private func openAccents(over key: CGRect) {
         guard let typed = lastTyped else { return }
-        var options = Self.alternates(for: typed)
+        var options = alternates(for: typed)
         guard !options.isEmpty else { return }
 
         let inset: CGFloat = 4
@@ -698,6 +823,18 @@ struct AmberKeyboard: View {
                                 key: key, cell: cell, inset: inset)
         popup.select(at: CGPoint(x: key.midX, y: key.midY))
         accents = popup
+    }
+}
+
+private struct AmberKeyHeightKey: EnvironmentKey {
+    static let defaultValue = AmberKeyboard.keyHeight
+}
+
+extension EnvironmentValues {
+    /// How tall the board's keys stand, which is less where it has a fourth row.
+    var amberKeyHeight: CGFloat {
+        get { self[AmberKeyHeightKey.self] }
+        set { self[AmberKeyHeightKey.self] = newValue }
     }
 }
 
@@ -760,6 +897,68 @@ private struct AccentPopupView: View {
     }
 }
 
+/// The list of languages shown over the held globe key, in columns read downward.
+struct LanguagePopup: Equatable {
+    var names: [String]
+    var frame: CGRect
+    var rows: Int
+    var cell: CGSize
+    var inset: CGFloat
+    /// Starts on the language the board is in, so letting go without going anywhere
+    /// changes nothing.
+    var selected: Int
+
+    /// The finger starts on the key, below the list, and chooses nothing until it is
+    /// on the list; once there, the nearest name to it is the one chosen.
+    mutating func select(at point: CGPoint) {
+        guard frame.insetBy(dx: -10, dy: -10).contains(point) else { return }
+        let column = max(0, Int((point.x - frame.minX - inset) / cell.width))
+        let row = min(max(0, Int((point.y - frame.minY - inset) / cell.height)), rows - 1)
+        selected = min(column * rows + row, names.count - 1)
+    }
+}
+
+private struct LanguagePopupView: View {
+    var popup: LanguagePopup
+    var palette: AmberPalette
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 0) {
+            ForEach(Array(stride(from: 0, to: popup.names.count, by: popup.rows)), id: \.self) { start in
+                VStack(spacing: 0) {
+                    ForEach(start..<min(start + popup.rows, popup.names.count), id: \.self) { index in
+                        let chosen = index == popup.selected
+                        Text(popup.names[index])
+                            .font(.system(size: 15, weight: chosen ? .semibold : .regular))
+                            .foregroundStyle(chosen ? palette.color(0.92) : palette.inkStrong)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                            .padding(.horizontal, 10)
+                            .frame(width: popup.cell.width, height: popup.cell.height, alignment: .leading)
+                            .background {
+                                if chosen {
+                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                        .fill(palette.color(0.30))
+                                }
+                            }
+                    }
+                }
+            }
+        }
+        .padding(popup.inset)
+        .frame(width: popup.frame.width, height: popup.frame.height, alignment: .topLeading)
+        .background {
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(palette.color(0.95))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .strokeBorder(palette.color(0.60, opacity: 0.6), lineWidth: 1)
+                }
+                .shadow(color: palette.color(0.2, opacity: 0.25), radius: 6, y: 2)
+        }
+    }
+}
+
 /// One key. Kinds differ only in where they sit on the ramp — never in hue.
 struct AmberKeyCap: View {
     enum Kind { case letter, modifier, space, go }
@@ -774,26 +973,50 @@ struct AmberKeyCap: View {
     /// What a long press does, for keys with accents. The tap still happens on touch
     /// down; the hold comes after it.
     var hold: KeyHold?
-    var height: CGFloat = AmberKeyboard.keyHeight
+    /// Whether the key waits for the finger to lift. A key goes on touch down so that
+    /// fast typing never comes out of order — but where a hold is a different thing to
+    /// do, not a refinement of the tap, the tap cannot already have happened.
+    var actsOnRelease = false
     var action: () -> Void
+    /// What VoiceOver calls the key, where its face is a symbol or an abbreviation, and
+    /// what state it is in — Shift on, or locked.
+    private var spokenName: String?
+    private var spokenValue: String?
+    /// The accented letters the key offers, and what typing one of them does.
+    private var accentOptions: [String] = []
+    private var typeAccent: ((String) -> Void)?
+
+    func spoken(_ name: String, value: String? = nil) -> AmberKeyCap {
+        var key = self
+        key.spokenName = name
+        key.spokenValue = value
+        return key
+    }
+
+    func accents(_ options: [String], type: @escaping (String) -> Void) -> AmberKeyCap {
+        var key = self
+        key.accentOptions = options
+        key.typeAccent = type
+        return key
+    }
 
     init(label: String, palette: AmberPalette, kind: Kind = .letter, width: CGFloat? = nil,
-         height: CGFloat = AmberKeyboard.keyHeight,
          isActive: Bool = false, repeats: Bool = false, hold: KeyHold? = nil,
          action: @escaping () -> Void) {
         self.label = label; self.symbol = nil; self.palette = palette; self.kind = kind
         self.width = width; self.isActive = isActive; self.repeats = repeats; self.hold = hold
-        self.height = height; self.action = action
+        self.action = action
     }
 
     init(symbol: String, palette: AmberPalette, kind: Kind = .letter, width: CGFloat? = nil,
-         height: CGFloat = AmberKeyboard.keyHeight,
-         isActive: Bool = false, repeats: Bool = false, action: @escaping () -> Void) {
+         isActive: Bool = false, repeats: Bool = false, hold: KeyHold? = nil,
+         actsOnRelease: Bool = false, action: @escaping () -> Void) {
         self.label = nil; self.symbol = symbol; self.palette = palette; self.kind = kind
-        self.width = width; self.isActive = isActive; self.repeats = repeats
-        self.height = height; self.action = action
+        self.width = width; self.isActive = isActive; self.repeats = repeats; self.hold = hold
+        self.actsOnRelease = actsOnRelease; self.action = action
     }
 
+    @Environment(\.amberKeyHeight) private var keyHeight
     @State private var pressed = false
     @State private var repeater: Timer?
     @State private var holdTimer: Task<Void, Never>?
@@ -827,6 +1050,11 @@ struct AmberKeyCap: View {
                     .font(.system(size: label.count > 1 ? 14 : 21,
                                   weight: label.count > 1 ? .medium : .regular))
                     .foregroundStyle(ink)
+                    // No letter is cut off by its key: one too wide for it is drawn
+                    // smaller, as far as it needs to be.
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    .padding(.horizontal, 2)
             } else if let symbol {
                 Image(systemName: symbol)
                     .font(.system(size: 17, weight: .medium))
@@ -835,7 +1063,7 @@ struct AmberKeyCap: View {
         }
         .frame(width: width)
         .frame(maxWidth: width == nil ? .infinity : nil)
-        .frame(height: height)
+        .frame(height: keyHeight)
         .contentShape(Rectangle())
         .onGeometryChange(for: CGRect.self) {
             $0.frame(in: .named(AmberKeyboard.space))
@@ -848,7 +1076,7 @@ struct AmberKeyCap: View {
                         return
                     }
                     pressed = true
-                    action()
+                    if !actsOnRelease { action() }
                     if repeats { startRepeating() }
                     if let hold { startHolding(hold) }
                 }
@@ -860,12 +1088,29 @@ struct AmberKeyCap: View {
                     if holding {
                         holding = false
                         hold?.end()
+                    } else if actsOnRelease {
+                        action()
                     }
                 }
         )
         .onDisappear {
             stopRepeating()
             holdTimer?.cancel()
+        }
+        // A keyboard key, to VoiceOver: touch typing works on it, and a key goes when the
+        // finger lifts rather than on touch down.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spokenName ?? label ?? symbol ?? "")
+        .accessibilityValue(spokenValue ?? "")
+        .accessibilityAddTraits(isActive ? [.isKeyboardKey, .isSelected] : .isKeyboardKey)
+        .accessibilityRemoveTraits(.isButton)
+        .accessibilityAction { action() }
+        // Reversed, since SwiftUI hands actions over last first: the commonest accent,
+        // nearest the key on the board, is the first VoiceOver offers.
+        .accessibilityActions {
+            ForEach(accentOptions.reversed(), id: \.self) { accent in
+                Button(accent) { typeAccent?(accent) }
+            }
         }
     }
 

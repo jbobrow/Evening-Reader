@@ -13,7 +13,7 @@ struct QuickPanel: View {
 
     /// One point of type a press. The slider on the full page runs from 0.8 to 1.9 of 17.
     private let sizeStep = 1.0 / 17.0
-    private let sizeRange = 0.8...1.9
+    private let sizeRange = 0.8...2.4
 
     var body: some View {
         VStack(spacing: 20) {
@@ -21,6 +21,8 @@ struct QuickPanel: View {
                 .fill(amber.rule)
                 .frame(width: 36, height: 5)
                 .padding(.top, 8)
+                // A grip for a finger; All settings is the same thing as a button.
+                .accessibilityHidden(true)
 
             HStack(spacing: 12) {
                 AmberSegmented(selection: Binding(get: { settings.polarity },
@@ -37,14 +39,16 @@ struct QuickPanel: View {
                                        set: { settings.warmth = $0 }),
                         leadingSymbol: "lightbulb",
                         trailingSymbol: "flame",
-                        trackGradient: PanelControls.warmthTrack(settings))
+                        trackGradient: PanelControls.warmthTrack(settings),
+                        valueLabel: { _ in settings.palette.warmthName })
                 .accessibilityLabel("Warmth")
 
             AmberSlider(value: Binding(get: { settings.glow },
                                        set: { settings.glow = $0 }),
                         range: 0.05...1,
                         leadingSymbol: "sun.min",
-                        trailingSymbol: "sun.max")
+                        trailingSymbol: "sun.max",
+                        valueLabel: { "\(Int(($0 * 100).rounded()))%" })
                 .accessibilityLabel("Brightness")
 
             Button {
@@ -52,12 +56,13 @@ struct QuickPanel: View {
             } label: {
                 HStack {
                     Text("All settings")
-                        .font(.system(size: 14, weight: .medium))
+                        .scaledFont(size: 14, weight: .medium)
                         .foregroundStyle(amber.ink)
                     Spacer()
                     Image(systemName: "chevron.up")
-                        .font(.system(size: 13, weight: .semibold))
+                        .scaledFont(size: 13, weight: .semibold)
                         .foregroundStyle(amber.inkFaint)
+                        .accessibilityHidden(true)
                 }
                 .padding(.top, 14)
                 .padding(.bottom, 6)
@@ -80,10 +85,12 @@ struct QuickPanel: View {
         HStack(spacing: 0) {
             step("A", size: 13, by: -sizeStep, label: String(localized: "Smaller text"))
             Text(String(format: "%.0f", settings.bodyPointSize))
-                .font(.system(size: 12, weight: .medium, design: .monospaced))
+                .scaledFont(size: 12, weight: .medium, design: .monospaced)
                 .foregroundStyle(amber.inkFaint)
-                .frame(width: 26)
+                .frame(minWidth: 26)
                 .contentTransition(.numericText())
+                // Said as each button's value instead, so the size is heard where it is set.
+                .accessibilityHidden(true)
             step("A", size: 19, by: sizeStep, label: String(localized: "Larger text"))
         }
         .padding(4)
@@ -104,16 +111,18 @@ struct QuickPanel: View {
             withAnimation(.easeOut(duration: 0.15)) {
                 settings.textScale = min(sizeRange.upperBound, max(sizeRange.lowerBound, next))
             }
+            Speech.announce(PanelControls.points(settings.bodyPointSize))
         } label: {
             Text(glyph)
-                .font(.system(size: size, weight: .medium, design: settings.typeface.design))
+                .scaledFont(size: size, weight: .medium, design: settings.typeface.design)
                 .foregroundStyle(amber.ink)
-                .frame(width: 40, height: 34)
+                .frame(minWidth: 40, minHeight: 34)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.35)
         .accessibilityLabel(label)
+        .accessibilityValue(PanelControls.points(settings.bodyPointSize))
     }
 }

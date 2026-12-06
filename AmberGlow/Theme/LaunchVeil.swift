@@ -28,6 +28,10 @@ struct LaunchVeil: View {
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
+        // Not there for VoiceOver: the system has just said the app's name on opening
+        // it, and focus goes straight to what the veil lifts off rather than being
+        // left on something about to fade.
+        .accessibilityHidden(true)
     }
 
     /// The brightest the panel emits, taken from whichever end of the ramp that is: on

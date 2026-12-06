@@ -202,6 +202,9 @@ struct DefinitionCard: View {
                 .clipShape(RoundedRectangle(cornerRadius: CardFace.cornerRadius,
                                             style: .continuous))
                 .shadow(color: amber.color(0.0, opacity: 0.24), radius: 26, y: 8)
+                // Over the page under a scrim: VoiceOver stays on the card, and the
+                // scrub puts it away. In a sheet, the sheet already does both.
+                .amberModal(dismiss: onClose)
         } else {
             contents
         }
@@ -218,9 +221,10 @@ struct DefinitionCard: View {
     private var header: some View {
         HStack(alignment: .firstTextBaseline) {
             Text(term)
-                .font(.system(size: 20, weight: .semibold, design: .serif))
+                .scaledFont(size: 20, weight: .semibold, design: .serif)
                 .foregroundStyle(amber.inkStrong)
                 .lineLimit(1)
+                .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 12)
             AmberIconButton(symbol: "xmark", action: onClose)
                 .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 10 }
@@ -273,16 +277,17 @@ struct DefinitionCard: View {
     private var missing: some View {
         VStack(spacing: 14) {
             Image(systemName: "character.book.closed")
-                .font(.system(size: 28, weight: .light))
+                .scaledFont(size: 28, weight: .light)
                 .foregroundStyle(amber.inkFaint)
+                .accessibilityHidden(true)
             Text("Not in the dictionary.")
-                .font(.system(size: 16, design: .serif))
+                .scaledFont(size: 16, design: .serif)
                 .foregroundStyle(amber.inkMuted)
             // A fitted sheet proposes the height it has rather than the height this
             // wants, and a paragraph offered one line's worth takes one line. It has to
             // say it will not be compressed.
             Text("iOS keeps its dictionaries per language, and downloads them on demand. If this looks like an ordinary word, the dictionary for it may not be on this device yet.")
-                .font(.system(size: 12.5))
+                .scaledFont(size: 12.5)
                 .lineSpacing(2)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(amber.inkFaint)

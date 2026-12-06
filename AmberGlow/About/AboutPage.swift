@@ -63,8 +63,9 @@ struct AboutPage: View {
     private var header: some View {
         HStack {
             Text("About")
-                .font(.system(size: isCompact ? 22 : 26, weight: .semibold, design: .serif))
+                .scaledFont(size: isCompact ? 22 : 26, weight: .semibold, design: .serif)
                 .foregroundStyle(amber.inkStrong)
+                .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 12)
             AmberIconButton(symbol: "xmark", action: onClose)
         }
@@ -83,5 +84,9 @@ extension AboutApp {
         description: String(localized: "Save articles, books and PDFs, then read them on a single warm glow you set yourself. Offline, in your own iCloud folders, for the last hour of the day."),
         website: URL(string: "https://eveningreader.jonbobrow.com"),
         support: URL(string: "https://eveningreader.jonbobrow.com/support.html"),
-        privacy: URL(string: "https://eveningreader.jonbobrow.com/privacy.html"))
+        privacy: URL(string: "https://eveningreader.jonbobrow.com/privacy.html"),
+        // Brings "Share this app" and "Rate this app". Sharing goes through the
+        // system's share sheet, in the system's colours: the one place that is asked
+        // for, since where a link is sent is the system's to offer.
+        appStoreID: "6806076273")
 }

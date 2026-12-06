@@ -222,12 +222,75 @@ final class WebKeyboardBridge {
 
     // MARK: - Keys
 
+    /// Keys held back while the page is being asked what stands before its caret. A
+    /// composed key cannot be typed until the page has answered, and nothing typed after
+    /// it may overtake it.
+    private var waiting: [AmberKey] = []
+    private var isAsking = false
+
+    /// What stands before the caret in the page's focused field — a form field's value,
+    /// or the text node the caret is in. Null where the page will not say: a field in
+    /// another site's frame, or a kind of field that keeps its caret to itself.
+    private static let contextScript = """
+        (function () {
+          try {
+            var doc = document, el = doc.activeElement;
+            for (;;) {
+              if (el && el.shadowRoot && el.shadowRoot.activeElement) { el = el.shadowRoot.activeElement; continue; }
+              if (el && el.tagName === 'IFRAME') { doc = el.contentDocument; el = doc.activeElement; continue; }
+              break;
+            }
+            if (!el) return null;
+            if (typeof el.value === 'string' && typeof el.selectionStart === 'number') {
+              if (el.selectionStart !== el.selectionEnd) return '';
+              return el.value.slice(Math.max(0, el.selectionStart - 16), el.selectionStart);
+            }
+            var sel = doc.defaultView.getSelection();
+            if (!sel || !sel.rangeCount) return null;
+            if (!sel.isCollapsed) return '';
+            var node = sel.focusNode;
+            if (node && node.nodeType === 3) return node.data.slice(Math.max(0, sel.focusOffset - 16), sel.focusOffset);
+            return '';
+          } catch (e) { return null; }
+        })()
+        """
+
+    /// A key that joins with what is before the caret. The page is asked what that is,
+    /// and the key typed when it answers; the keys pressed meanwhile follow it in order.
+    private func compose(_ key: AmberKey, in web: WKWebView) {
+        isAsking = true
+        web.evaluateJavaScript(Self.contextScript) { [weak self] result, _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let context = result as? String ?? ""
+                if let input = (self.content ?? Self.contentView(of: web)) as? UIKeyInput {
+                    switch key {
+                    case .composed(let s, let rule):
+                        AmberComposer.type(s, rule: rule, into: input, after: context)
+                    case .uncompose(let rule):
+                        AmberComposer.backspace(rule: rule, in: input, after: context)
+                    default: break
+                    }
+                }
+                self.isAsking = false
+                while !self.isAsking, !self.waiting.isEmpty {
+                    self.handle(self.waiting.removeFirst())
+                }
+            }
+        }
+    }
+
     private func handle(_ key: AmberKey) {
         guard let web else { return }
+        if isAsking {
+            waiting.append(key)
+            return
+        }
         let target = content ?? Self.contentView(of: web)
         let input = target as? UIKeyInput
         switch key {
         case .char(let s): input?.insertText(s)
+        case .composed, .uncompose: compose(key, in: web)
         case .space:       input?.insertText(" ")
         case .dotCom:      input?.insertText(".com")
         case .backspace:   input?.deleteBackward()
@@ -481,6 +544,8 @@ final class KeyboardVeil {
             window.windowLevel = .alert + 1
             window.backgroundColor = .clear
             window.isUserInteractionEnabled = false
+            // Nothing in it to read; VoiceOver is kept to the windows beneath.
+            window.accessibilityElementsHidden = true
             // A window of its own would otherwise bring the status bar back with it.
             window.rootViewController = VeilController()
             window.rootViewController?.view.backgroundColor = .clear

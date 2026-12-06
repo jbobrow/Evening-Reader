@@ -50,8 +50,9 @@ struct GlowPanelOverlay: View {
         VStack(spacing: 0) {
             HStack {
                 Text("Display settings")
-                    .font(.system(size: 22, weight: .semibold, design: .serif))
+                    .scaledFont(size: 22, weight: .semibold, design: .serif)
                     .foregroundStyle(amber.inkStrong)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
                 AmberIconButton(symbol: "xmark", action: onClose)
             }
@@ -78,6 +79,9 @@ struct GlowPanelOverlay: View {
             Color.clear
                 .contentShape(Rectangle())
                 .onTapGesture(perform: onClose)
+                // The scrub closes the card for VoiceOver; the glass around it is only
+                // somewhere for a finger to tap.
+                .accessibilityHidden(true)
 
             // As tall as what is in it, so tall glass gets no empty card under the
             // controls; past what the glass allows, the controls scroll.
@@ -97,6 +101,7 @@ struct GlowPanelOverlay: View {
                     .strokeBorder(amber.color(0.62, opacity: 0.5), lineWidth: 1)
             }
             .shadow(color: amber.color(0.0, opacity: 0.22), radius: 26, y: 10)
+            .amberModal(dismiss: onClose)
             .padding(.top, top)
             .padding(.horizontal, 12)
             .transition(

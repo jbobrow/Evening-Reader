@@ -265,6 +265,23 @@ final class Library {
             return
         }
 
+        // A PDF that came in as a file is already here, copied in by whatever queued it,
+        // as a book's file is. Nothing is fetched — and one with no address of its own
+        // has nowhere to be fetched from.
+        if article.isPDF, store.isReadable(store.documentURL(for: article)) {
+            await importPDF(article)
+            return
+        }
+        if article.isPDF, !article.hasWebAddress {
+            // Still on its way down from iCloud, queued on another device: it is
+            // finished when it lands, not failed now.
+            guard !store.isDocumentDownloading(for: article),
+                  var missing = articles.first(where: { $0.id == article.id }) else { return }
+            missing.state = .failed
+            replace(missing)
+            return
+        }
+
         // A PDF has no reader text to pull out of it — it is already the document. Save
         // the file itself and let the reader render it.
         if await Self.isPDF(article.url) {
@@ -347,11 +364,36 @@ final class Library {
         replace(updated)
     }
 
-    /// Takes a book already vetted by the caller (guard already run, metadata already
-    /// read) and queues it the same way one that arrived through the share extension
-    /// would — one folder, one pending item, extracted on the next pass.
+    /// Finishes a PDF whose file is already in its folder: counts its pages, gives it
+    /// the name it will keep, and writes its note.
+    private func importPDF(_ article: SavedArticle) async {
+        let fileURL = store.documentURL(for: article)
+        let outcome = await Task.detached(priority: .userInitiated) { PDFFile.inspect(fileURL) }.value
+        guard var updated = articles.first(where: { $0.id == article.id }) else { return }
+        switch outcome {
+        case .success(let facts):
+            updated.kind = .pdf
+            updated.pageCount = facts.pageCount
+            if updated.title.isEmpty || updated.title == updated.host, let title = facts.title {
+                updated.title = title
+            }
+            if updated.byline == nil { updated.byline = facts.author }
+            updated.wordCount = 0
+            await store.rename(updated)
+            updated.state = .ready
+            await store.writeNote(updated, body: nil)
+        case .failure(let problem):
+            updated.state = .failed
+            lastError = problem.title
+        }
+        replace(updated)
+    }
+
+    /// Takes a book or a PDF already vetted by the caller (guard already run, metadata
+    /// already read) and queues it the same way one that arrived through the share
+    /// extension would — one folder, one pending item, extracted on the next pass.
     @discardableResult
-    func addBookFile(_ article: SavedArticle, from fileURL: URL) -> SavedArticle {
+    func addFile(_ article: SavedArticle, from fileURL: URL) -> SavedArticle {
         if let existing = articles.first(where: { $0.url == article.url }) {
             if existing.isArchived { setArchived(existing, false) }
             if existing.state == .failed { retry(existing) }

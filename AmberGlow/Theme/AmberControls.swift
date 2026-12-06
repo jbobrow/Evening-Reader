@@ -5,7 +5,7 @@ import UIKit
 
 extension View {
     func amberFont(_ size: Double, weight: Font.Weight = .regular, design: Font.Design = .serif) -> some View {
-        font(.system(size: size, weight: weight, design: design))
+        scaledFont(size: size, weight: weight, design: design)
     }
 }
 
@@ -16,9 +16,12 @@ struct AmberCaption: View {
 
     var body: some View {
         Text(text.uppercased())
-            .font(.system(size: 11, weight: .semibold, design: .default))
+            .scaledFont(size: 11, weight: .semibold, design: .default)
             .tracking(1.4)
             .foregroundStyle(amber.inkMuted)
+            // Said as written, not as capitals — VoiceOver spells out some words in caps.
+            .accessibilityLabel(text)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -52,6 +55,8 @@ struct AmberSlider: View {
     /// When set, the track shows this ramp instead of a plain fill — used by the
     /// warmth control, where the track *is* the thing being chosen.
     var trackGradient: LinearGradient?
+    /// What VoiceOver says the value is. A percentage of the range when not given.
+    var valueLabel: ((Double) -> String)?
 
     private let trackHeight: Double = 10
     private let thumbWidth: Double = 26
@@ -149,6 +154,19 @@ struct AmberSlider: View {
                     .font(.system(size: 18))
                     .foregroundStyle(amber.inkMuted)
                     .frame(width: 18)
+            }
+        }
+        // The handle is moved by a finger; VoiceOver moves it a step at a time, swiping
+        // up and down — a tick where there are ticks, a tenth of the way otherwise.
+        .accessibilityElement(children: .ignore)
+        .accessibilityValue(valueLabel?(value) ?? "\(Int((fraction * 100).rounded()))%")
+        .accessibilityAdjustableAction { direction in
+            let span = range.upperBound - range.lowerBound
+            let step = span / Double(ticks > 1 ? ticks - 1 : 10)
+            switch direction {
+            case .increment: value = min(range.upperBound, value + step)
+            case .decrement: value = max(range.lowerBound, value - step)
+            @unknown default: break
             }
         }
     }
@@ -256,7 +274,10 @@ struct AmberSegmented<T: Hashable & Identifiable>: View {
                             Image(systemName: s).font(.system(size: 12, weight: .medium))
                         }
                         Text(label(option))
-                            .font(.system(size: 14, weight: isOn ? .semibold : .regular))
+                            .scaledFont(size: 14, weight: isOn ? .semibold : .regular)
+                            // A word kept whole at large sizes, shrinking before it breaks.
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
@@ -268,6 +289,7 @@ struct AmberSegmented<T: Hashable & Identifiable>: View {
                     )
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(isOn ? .isSelected : [])
             }
         }
         .padding(4)
@@ -295,7 +317,7 @@ struct AmberToggle: View {
         } label: {
             HStack {
                 Text(title)
-                    .font(.system(size: 15))
+                    .scaledFont(size: 15)
                     .foregroundStyle(amber.ink)
                 Spacer()
                 ZStack(alignment: isOn ? .trailing : .leading) {
@@ -309,6 +331,8 @@ struct AmberToggle: View {
             }
         }
         .buttonStyle(.plain)
+        // Read and worked as the switch it is drawn as.
+        .accessibilityRepresentation { Toggle(title, isOn: $isOn) }
     }
 }
 
@@ -323,7 +347,7 @@ struct AmberButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: size, weight: .medium))
+            .scaledFont(size: size, weight: .medium)
             .padding(.horizontal, kind == .quiet ? 8 : 18)
             .padding(.vertical, kind == .quiet ? 4 : 10)
             .foregroundStyle(foreground)
@@ -368,6 +392,9 @@ struct AmberIconButton: View {
     let symbol: String
     var isActive: Bool = false
     var size: Double = 17
+    /// What VoiceOver and Voice Control call it. Most buttons go by their symbol — see
+    /// `name(for:)` — and only say otherwise where the symbol means something else there.
+    var label: String? = nil
     let action: () -> Void
 
     var body: some View {
@@ -383,6 +410,36 @@ struct AmberIconButton: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(label ?? Self.name(for: symbol))
+        .accessibilityAddTraits(isActive ? .isSelected : [])
+        // The bar's glyphs stay the bar's size at any text size; a long press shows
+        // the button large, as the system's own bars do.
+        .accessibilityShowsLargeContentViewer {
+            Image(systemName: symbol)
+            Text(label ?? Self.name(for: symbol))
+        }
+    }
+
+    /// What a symbol means wherever it appears on the app's bars.
+    static func name(for symbol: String) -> String {
+        switch symbol {
+        case "xmark": return String(localized: "Close")
+        case "chevron.left": return String(localized: "Back")
+        case "chevron.right": return String(localized: "Forward")
+        case "highlighter": return String(localized: "Highlights")
+        case "sun.max": return String(localized: "Display settings")
+        case "sidebar.left": return String(localized: "Library")
+        case "plus": return String(localized: "Add a link")
+        case "list.bullet": return String(localized: "Contents")
+        case "globe": return String(localized: "Open in browser")
+        case "archivebox": return String(localized: "Archive")
+        case "tray.and.arrow.up": return String(localized: "Move to Unread")
+        case "arrow.counterclockwise": return String(localized: "Reset to default")
+        case "square.and.arrow.down": return String(localized: "Save")
+        case "checkmark": return String(localized: "Saved")
+        case "doc.plaintext": return String(localized: "Read")
+        default: return symbol
+        }
     }
 }
 

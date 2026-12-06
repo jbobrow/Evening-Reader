@@ -11,14 +11,20 @@ struct SiteTile: View {
     var body: some View {
         VStack(spacing: 6) {
             SiteFace(site: site, icon: icon, size: size)
-            Text(site.name.isEmpty ? site.host : site.name)
+            // Fixed, like the names under the icons on the Home Screen: the tile's width is
+            // the grid's, and a grown name would only be cut short. VoiceOver says it whole.
+            Text(name)
                 .font(.system(size: 11, weight: .medium))
                 .tracking(0.4)
                 .lineLimit(1)
                 .foregroundStyle(amber.inkMuted)
         }
         .frame(width: size + 4)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(name)
     }
+
+    private var name: String { site.name.isEmpty ? site.host : site.name }
 }
 
 /// The tile itself, at whatever size a row wants it: the reader's symbol if one was
@@ -41,8 +47,11 @@ struct SiteFace: View {
             glyph
         }
         .frame(width: size, height: size)
+        // A picture of the site; wherever it stands, its name is beside it.
+        .accessibilityHidden(true)
     }
 
+    /// Drawn to the tile's size rather than the reader's text size, as an icon is.
     @ViewBuilder
     private var glyph: some View {
         if let symbol = site.symbol {
@@ -92,6 +101,9 @@ struct AddSiteTile: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel("Add a site")
+        // Voice Control answers to what is written under it, too.
+        .accessibilityInputLabels([Text("Add a site"), Text("Add")])
     }
 }
 
