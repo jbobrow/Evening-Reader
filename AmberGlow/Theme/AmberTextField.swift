@@ -144,6 +144,10 @@ struct AmberTextField: UIViewRepresentable {
             switch key {
             case .char(let s):
                 field.insertText(s)
+            case .composed(let s, let rule):
+                AmberComposer.type(s, rule: rule, into: field)
+            case .uncompose(let rule):
+                AmberComposer.backspace(rule: rule, in: field)
             case .space:
                 field.insertText(" ")
             case .dotCom:

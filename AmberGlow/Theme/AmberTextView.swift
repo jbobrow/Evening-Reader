@@ -134,6 +134,8 @@ struct AmberTextView: UIViewRepresentable {
             guard let view else { return }
             switch key {
             case .char(let s):  view.insertText(s)
+            case .composed(let s, let rule): AmberComposer.type(s, rule: rule, into: view)
+            case .uncompose(let rule):       AmberComposer.backspace(rule: rule, in: view)
             case .space:        view.insertText(" ")
             case .dotCom:       view.insertText(".com")
             case .backspace:    view.deleteBackward()

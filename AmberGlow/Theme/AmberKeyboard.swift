@@ -4,6 +4,11 @@ import UIKit
 /// The keys the panel's own keyboard can send.
 enum AmberKey: Hashable {
     case char(String)
+    /// A key that joins with what stands before the caret: a jamo into its syllable, a
+    /// Telex key onto its word. The rule names how — see `AmberComposer`.
+    case composed(String, rule: String)
+    /// Backspace taking the last piece of a letter rather than the whole of it.
+    case uncompose(rule: String)
     case shift
     case backspace
     case plane(AmberKeyboard.Plane)
@@ -70,6 +75,27 @@ struct AmberKeyboard: View {
         layouts.first { $0.id == language } ?? layouts.first ?? .english
     }
 
+    /// How many pieces have been typed into the letter at the caret, which is how many
+    /// backspace will take one at a time before it goes back to taking letters whole.
+    @State private var pieces = 0
+
+    /// How the layout's keys join up, if they do. An address is not Vietnamese, and
+    /// Telex would put marks on it; Korean has no other way to be typed at all.
+    private var composeRule: String? {
+        guard let rule = layout.compose else { return nil }
+        return rule == "telex" && showsDotCom ? nil : rule
+    }
+
+    /// A letter key.
+    private func type(_ letter: String) {
+        if let rule = composeRule, plane == .letters {
+            pieces += 1
+            send(.composed(letter, rule: rule))
+        } else {
+            send(.char(letter))
+        }
+    }
+
     /// The board's own coordinate space, which the keys report their holds in and the
     /// accent popup is laid out in.
     static let space = "amberBoard"
@@ -107,9 +133,29 @@ struct AmberKeyboard: View {
     /// wherever it sits. On a wide panel that would leave two enormous slabs, so they stop
     /// at 74.
     private var modifierWidth: CGFloat {
+        // The numbers and symbols are the same rows in every language.
+        guard plane == .letters else { return footModifierWidth }
         guard keyWidth > 0 else { return 74 }
         let letters = CGFloat(layout.letters[2].count)
         return max(38, min(74, (rowWidth - (letters + 1) * gap - letters * keyWidth) / 2))
+    }
+
+    /// The bottom row is the same in every language — the globe is pressed again and
+    /// again to go round them, and must not move from under the finger. So its keys are
+    /// sized as the English board's are, whatever the letters above are doing.
+    private var footKeyWidth: CGFloat { max(0, (rowWidth - 9 * gap) / 10) }
+
+    private var footModifierWidth: CGFloat {
+        guard footKeyWidth > 0 else { return 74 }
+        return max(38, min(74, (rowWidth - 8 * gap - 7 * footKeyWidth) / 2))
+    }
+
+    /// Backspace alone on the third row, where the script has no Shift, takes what Shift
+    /// would have had as well — up to the same limit.
+    private var backspaceWidth: CGFloat {
+        guard plane == .letters, !layout.hasShift, keyWidth > 0 else { return modifierWidth }
+        let letters = CGFloat(layout.letters[2].count)
+        return max(38, min(74, rowWidth - letters * gap - letters * keyWidth))
     }
 
     /// True where the bottom row's fixed keys would not leave the space bar room to be
@@ -125,12 +171,24 @@ struct AmberKeyboard: View {
         case .numbers:
             return [["1","2","3","4","5","6","7","8","9","0"],
                     ["-","/",":",";","(",")","$","&","@","\""],
-                    [".",",","?","!","'"]]
+                    layout.marks ?? Self.footMarks]
         case .symbols:
             return [["[","]","{","}","#","%","^","*","+","="],
                     ["_","\\","|","~","<",">","€","£","¥","•"],
-                    [".",",","?","!","'"]]
+                    layout.marks ?? Self.footMarks]
         }
+    }
+
+    private static let footMarks = [".", ",", "?", "!", "'"]
+
+    /// How far a row of letters is set in from both edges. A row a key short of the
+    /// longest is set in as a typewriter's is; one shorter still is centred, its keys the
+    /// width the longest row gave them. The third row is flanked, not set in.
+    private func inset(of row: [String], at index: Int) -> CGFloat {
+        guard plane == .letters, index < 2 else { return 0 }
+        let short = layout.columns - row.count
+        guard short > 1 else { return short == 1 ? 22 : 0 }
+        return CGFloat(short) * (keyWidth + gap) / 2
     }
 
     var body: some View {
@@ -143,7 +201,7 @@ struct AmberKeyboard: View {
                         AmberKeyCap(label: display(key), palette: amber,
                                     hold: hold(for: key)) {
                             lastTyped = display(key)
-                            send(.char(display(key)))
+                            type(display(key))
                             if shifted && !capsLocked { shifted = false }
                         }
                         // A hold is no way in to the accents with VoiceOver; they are the
@@ -156,9 +214,7 @@ struct AmberKeyboard: View {
                     }
                     if index == 2 { backspaceKey }
                 }
-                // A middle row a key short of the longest is set in from both edges, as
-                // a typewriter's is.
-                .padding(.horizontal, index == 1 && plane == .letters && row.count < layout.columns ? 22 : 0)
+                .padding(.horizontal, inset(of: row, at: index))
             }
             bottomRow
         }
@@ -200,6 +256,10 @@ struct AmberKeyboard: View {
         switch key {
         case .shift, .plane: break
         default: dictation.commitNow()
+        }
+        switch key {
+        case .composed, .uncompose, .shift, .plane: break
+        default: pieces = 0
         }
         onKey(key)
     }
@@ -337,7 +397,10 @@ struct AmberKeyboard: View {
 
     @ViewBuilder
     private var leadingRowKey: some View {
-        if plane == .letters {
+        if plane == .letters && !layout.hasShift {
+            // One case, so nothing for Shift to do: the row is letters and backspace.
+            EmptyView()
+        } else if plane == .letters {
             AmberKeyCap(symbol: capsLocked ? "capslock.fill" : (shifted ? "shift.fill" : "shift"),
                         palette: amber, kind: .modifier, width: modifierWidth,
                         isActive: shifted || capsLocked) {
@@ -360,7 +423,15 @@ struct AmberKeyboard: View {
 
     private var backspaceKey: some View {
         AmberKeyCap(symbol: "delete.left", palette: amber, kind: .modifier,
-                    width: modifierWidth, repeats: true) { send(.backspace) }
+                    width: backspaceWidth, repeats: true) {
+            // A syllable just typed comes apart the way it went together.
+            if pieces > 0, composeRule == "hangul" {
+                pieces -= 1
+                send(.uncompose(rule: "hangul"))
+            } else {
+                send(.backspace)
+            }
+        }
             .spoken(String(localized: "Delete"))
     }
 
@@ -372,7 +443,7 @@ struct AmberKeyboard: View {
         // it. What it leaves behind goes to the space bar.
         HStack(spacing: gap) {
             AmberKeyCap(label: plane == .letters ? "123" : "ABC",
-                        palette: amber, kind: .modifier, width: modifierWidth) {
+                        palette: amber, kind: .modifier, width: footModifierWidth) {
                 plane = plane == .letters ? .numbers : .letters
                 send(.plane(plane))
             }
@@ -380,7 +451,7 @@ struct AmberKeyboard: View {
             // Only where there is somewhere to go: with one language, no key.
             if layouts.count > 1 {
                 AmberKeyCap(symbol: "globe", palette: amber, kind: .modifier,
-                            width: isNarrow ? keyWidth : 52) {
+                            width: isNarrow ? footKeyWidth : 52) {
                     let index = layouts.firstIndex { $0.id == layout.id } ?? 0
                     language = layouts[(index + 1) % layouts.count].id
                     plane = .letters
@@ -389,7 +460,7 @@ struct AmberKeyboard: View {
             }
             if showsDotCom {
                 AmberKeyCap(label: ".", palette: amber, kind: .modifier,
-                            width: isNarrow ? keyWidth : 52) {
+                            width: isNarrow ? footKeyWidth : 52) {
                     send(.char("."))
                 }
             }
@@ -415,7 +486,7 @@ struct AmberKeyboard: View {
 
     private func display(_ key: String) -> String {
         guard plane == .letters, shifted || capsLocked else { return key }
-        return layout.uppercased(key)
+        return layout.shifted(key)
     }
 
     // MARK: - Accents
