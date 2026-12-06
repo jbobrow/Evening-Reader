@@ -76,6 +76,11 @@ struct AmberKeyboard: View {
 
     private var amber: AmberPalette { palette }
 
+    /// The language the mic listens for. Where the board has several, the one it is in:
+    /// a reader on the French keys is about to speak French. Where it has one, that says
+    /// nothing — English is also what the board falls back to — so the system's.
+    private var spokenLanguage: String? { layouts.count > 1 ? layout.id : nil }
+
     // MARK: - Metrics
 
     /// Width available to a row of keys, once the board's own padding is taken off.
@@ -223,7 +228,7 @@ struct AmberKeyboard: View {
                     if showsAutofill {
                         stripKey(String(localized: "AutoFill"), symbol: "key.fill", .autofill)
                     }
-                    if AmberDictation.isOffered {
+                    if AmberDictation.isOffered(in: spokenLanguage) {
                         micKey
                     }
                 }
@@ -234,7 +239,7 @@ struct AmberKeyboard: View {
 
     private var micKey: some View {
         Button {
-            dictation.start { send(.dictation($0)) }
+            dictation.start(in: spokenLanguage) { send(.dictation($0)) }
         } label: {
             Image(systemName: "mic")
                 .font(.system(size: 14, weight: .medium))
