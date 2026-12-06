@@ -1707,6 +1707,16 @@
         }
       }
     },
+    "Next keyboard": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下一個鍵盤"
+          }
+        }
+      }
+    },
     "Night": {
       "localizations": {
         "zh-Hant": {
@@ -2827,6 +2837,16 @@
         }
       }
     },
+    "The amber keyboard now types in more than fifty languages, from Français and Русский to हिन्दी, ไทย and 한국어. It offers the ones you've added in Settings: tap the globe to go to the next, or hold it to choose. Dictation listens in the language you're typing.": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "琥珀色鍵盤現在可輸入超過五十種語言，從 Français、Русский 到 हिन्दी、ไทย 和 한국어。鍵盤會提供你已在「設定」中加入的語言：點一下地球鍵切換到下一種，或按住來選擇。聽寫會以你正在輸入的語言聆聽。"
+          }
+        }
+      }
+    },
     "The article lands in your library, ready to read — and it's kept on this device, so it's there even with no connection.": {
       "localizations": {
         "zh-Hant": {
@@ -2893,6 +2913,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "光色設定，就在頁面上"
+          }
+        }
+      }
+    },
+    "The keyboard, in your languages": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "鍵盤，支援你的語言"
           }
         }
       }
