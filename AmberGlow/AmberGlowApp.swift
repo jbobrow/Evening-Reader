@@ -209,6 +209,12 @@ struct RootView: View {
                     .zIndex(1)
 
                 libraryPane()
+                    // Beside a page, the drawer is a column with a lamp of its own, and
+                    // a card over it is lit from the column's middle, not the glass's.
+                    .environment(\.lampFrame, isCompact ? nil : CGRect(
+                        x: 0, y: 0,
+                        width: drawerWidth + geo.safeAreaInsets.leading,
+                        height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom))
                     .frame(width: drawerWidth)
                     .frame(maxHeight: .infinity)
                     // The drawer's paper runs on into the safe-area bands, as the page's

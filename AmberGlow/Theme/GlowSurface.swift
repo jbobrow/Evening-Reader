@@ -33,12 +33,16 @@ struct BacklightBloom: View {
 
     var level: Double = 0.88
     var strength: Double = 0.5
+    /// Where the lamp is, in the view's own unit space. The middle, for a surface; for
+    /// a piece of one drawn somewhere else, wherever the surface's middle falls — which
+    /// may be outside the piece altogether. See `PageFace`.
+    var center: UnitPoint = .center
 
     var body: some View {
         if settings.showBloom {
             RadialGradient(
                 colors: [amber.color(min(level + 0.09, 1.0), opacity: strength), .clear],
-                center: .center,
+                center: center,
                 startRadius: 0,
                 endRadius: 620
             )
@@ -89,6 +93,54 @@ struct PixelGrid: View {
             }
         }
     }()
+}
+
+extension EnvironmentValues {
+    /// Where on the glass the lit surface under a view is, when that is not the whole
+    /// glass: the drawer on a wide screen is a column with a lamp of its own.
+    @Entry var lampFrame: CGRect? = nil
+}
+
+/// The page's own surface, as it is at the place a card stands: for a card that is a
+/// piece of the page brought forward over a dimmed one, and should be exactly as bright
+/// as the page was.
+///
+/// Not a fill of the page colour, for the reason `ScrubberGround` is not: the surface
+/// carries the backlight over that colour, and is brighter than `color(0.88)` across
+/// most of the glass — most of all at its middle, which is where a card comes up. A flat
+/// fill there was a fifth dimmer than the page it was cut from. So this is the same
+/// three layers, with the lamp set where the surface's own is and not at the middle of
+/// the card: the card is lit as that part of the page is, brighter towards the middle
+/// of the glass and falling off away from it.
+struct PageFace: View {
+    @Environment(\.amber) private var amber
+    @Environment(DisplaySettings.self) private var settings
+    @Environment(\.lampFrame) private var lampFrame
+
+    var level: Double = 0.88
+
+    var body: some View {
+        GeometryReader { geo in
+            let here = geo.frame(in: .global)
+            let lamp = lampFrame ?? Self.glass ?? here
+            ZStack {
+                amber.color(level)
+                BacklightBloom(level: level, center: UnitPoint(
+                    x: (lamp.midX - here.minX) / max(here.width, 1),
+                    y: (lamp.midY - here.minY) / max(here.height, 1)))
+                if settings.showTexture { PixelGrid() }
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    /// The whole glass: the window the app is in, which is what the page's surface and
+    /// a page cover's both fill.
+    private static var glass: CGRect? {
+        UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.keyWindow }
+            .first?.bounds
+    }
 }
 
 extension View {

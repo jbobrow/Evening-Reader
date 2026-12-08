@@ -88,9 +88,11 @@ struct HighlightCard: View {
         .frame(maxWidth: 420)
         .background {
             ZStack {
-                // The page's own shade, as the display settings are: the card is a
-                // piece of the page brought forward, not a lighter sheet laid on it.
-                amber.color(0.88)
+                // The page's own surface, lamp and all: the card is a piece of the
+                // page brought forward over a dimmed one, not a lighter sheet laid on
+                // it — and not a darker one either, which a flat fill of the page's
+                // colour was.
+                PageFace()
                 RoundedRectangle(cornerRadius: 20, style: .continuous)
                     .strokeBorder(amber.color(0.62, opacity: 0.5), lineWidth: 1)
             }
