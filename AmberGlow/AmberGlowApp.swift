@@ -62,8 +62,12 @@ struct RootView: View {
     @State private var showLibrary = true
     @State private var scope: Library.Scope = .all
     @State private var search = ""
-    @State private var showAdd = false
+    /// What the library's highlights are being searched for: one search, whether the
+    /// list is the drawer's shelf or opened out across the glass.
+    @State private var passageSearch = ""
+    /// The library's highlights, out of the drawer and across the whole glass.
     @State private var showHighlights = false
+    @State private var showAdd = false
     @State private var showAbout = false
     /// The first-run tour: saving from the share sheet, the glow, highlights.
     @State private var showOnboarding = false
@@ -282,15 +286,9 @@ struct RootView: View {
             NewSiteSheet(draft: draft)
         })
         .modifier(PageCover(isPresented: $showHighlights) {
-            HighlightsSheet(onOpen: { article, mark in
-                open(article)
-                // `open` only puts the drawer away on a phone, where it is the whole
-                // screen. Here it goes either way: this is a request to see one
-                // particular passage, and on a wide panel the drawer is over the page
-                // it is on.
-                withAnimation(.drawer) { showLibrary = false }
-                revealHighlight = mark.id
-            }, onClose: { showHighlights = false })
+            HighlightsSheet(shelfSearch: $passageSearch,
+                            onOpen: { article, mark in reveal(mark, in: article) },
+                            onClose: { showHighlights = false })
         })
         // On a phone the display settings are a page of their own; see `glowOverlay`
         // for the card a wide panel gets.
@@ -576,16 +574,29 @@ struct RootView: View {
         .zIndex(1)
     }
 
+    /// Opens a reading at one of its marked passages, picked out of the library's list.
+    private func reveal(_ mark: Highlight, in article: SavedArticle) {
+        open(article)
+        // `open` only puts the drawer away on a phone, where it is the whole screen.
+        // Here it goes either way: this is a request to see one particular passage,
+        // and on a wide panel the drawer is over the page it is on.
+        withAnimation(.drawer) { showLibrary = false }
+        revealHighlight = mark.id
+    }
+
     /// The drawer's contents: the front page, with the library a push away inside it.
     @ViewBuilder
     private func libraryPane() -> some View {
         HomePane(
             scope: $scope,
             search: $search,
+            passageSearch: $passageSearch,
             selection: $selection,
             isOpen: showLibrary,
             onAdd: { showAdd = true },
-            onHighlights: { showHighlights = true },
+            onOpenHighlight: { article, mark in reveal(mark, in: article) },
+            // On a phone the drawer is already the whole glass.
+            onExpandHighlights: isCompact ? nil : { showHighlights = true },
             // On a phone the drawer is the screen; there is no page beside it to close
             // onto, and the front page is the place to be rather than a thing to put away.
             onClose: isCompact ? nil : { withAnimation(.drawer) { showLibrary = false } },

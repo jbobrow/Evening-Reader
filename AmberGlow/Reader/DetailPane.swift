@@ -167,7 +167,7 @@ struct DetailPane: View {
         .overlay { markCard }
         .modifier(PageCover(isPresented: $showHighlights) {
             if let article {
-                HighlightsSheet(scope: article,
+                HighlightsSheet(article: article,
                                 onOpen: { _, mark in revealHighlight = mark.id },
                                 onClose: { showHighlights = false })
             }

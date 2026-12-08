@@ -1,21 +1,49 @@
 import SwiftUI
 import ImageIO
 
+/// The library: what has been saved to read, and what was marked in the reading of it.
+///
+/// Two shelves on one page, and the title is the switch between them. The controls under
+/// it are the same two either way — a field to search with and a row of three to arrange
+/// by — and they follow the shelf: readings are searched by what they are and sifted
+/// into unread, all and archive; passages are searched by what they say and put in
+/// order by date, title or source.
 struct LibraryPane: View {
+    /// Which of the library's two lists is out.
+    enum Shelf: CaseIterable {
+        case readings, highlights
+        var label: String {
+            switch self {
+            case .readings: return String(localized: "Readings")
+            case .highlights: return String(localized: "Highlights")
+            }
+        }
+    }
+
     @Environment(Library.self) private var library
+    @Environment(Highlights.self) private var highlights
     @Environment(DisplaySettings.self) private var settings
     @Environment(\.amber) private var amber
     @Environment(\.controlsTrailing) private var controlsTrailing
     @Environment(\.controlsRailed) private var controlsRailed
     @Environment(\.cameraStrip) private var cameraStrip
 
+    /// Held by the front page, which can open the library on either shelf.
+    @Binding var shelf: Shelf
     @Binding var scope: Library.Scope
     @Binding var search: String
+    /// The passages' own search. Not the readings': the same word asks a different
+    /// question of each shelf, and neither should be left sifted by the other's. Held
+    /// above, with the page the shelf opens out into, so the two are one search.
+    @Binding var passageSearch: String
     @Binding var selection: SavedArticle.ID?
 
     var onAdd: () -> Void
-    /// Everything marked, across the library — the same page the front page opens.
-    var onHighlights: () -> Void
+    /// Take me to the passage this came off.
+    var onOpenHighlight: (SavedArticle, Highlight) -> Void
+    /// Opens the passages out across the whole glass. Present only where the drawer is
+    /// a column of the screen rather than all of it, and there is more glass to have.
+    var onExpandHighlights: (() -> Void)?
     /// Back to the front page this list was pushed in over.
     var onBack: () -> Void
     var onOpened: () -> Void
@@ -28,8 +56,17 @@ struct LibraryPane: View {
     @State private var furniture: CGFloat = 0
     /// The saving half of the tour, asked for from the empty shelf.
     @State private var showSavingGuide = false
+    /// Kept, because it is a way of using the shelf rather than a passing look at it:
+    /// someone who files by title wants it filed by title the next time too.
+    @AppStorage("highlights.order") private var order: HighlightsOrder = .date
+    /// The passage whose card is up.
+    @State private var showing: ShownHighlight?
 
     private var items: [SavedArticle] { library.list(scope: scope, search: search) }
+
+    private var passages: [HighlightGroup] {
+        highlights.groups(in: library.articles, matching: passageSearch, by: order)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -41,14 +78,17 @@ struct LibraryPane: View {
                 Hairline()
             }
             .background { HeightReader(height: $furniture) }
-            list
+            switch shelf {
+            case .readings: list
+            case .highlights: passageList
+            }
         }
         .coordinateSpace(name: "libraryPane")
         .overlay { rowMenuOverlay }
+        .overlay { LibraryHighlightCard(showing: $showing, onOpen: onOpenHighlight) }
         // Folded shut, the buttons stand in the camera band — see `CameraStrip`.
         .cameraStripRail(clearance: furniture) {
             AmberIconButton(symbol: "chevron.left", action: onBack)
-            AmberIconButton(symbol: "highlighter", action: onHighlights)
             AmberIconButton(symbol: "plus", action: onAdd)
         }
         .modifier(AmberFullScreenPresentation(isPresented: $showSavingGuide) {
@@ -65,20 +105,28 @@ struct LibraryPane: View {
             // button, on glass held in one hand (`controlsTrailing`).
             if !controlsTrailing && !controlsRailed { AmberIconButton(symbol: "chevron.left", action: onBack) }
             VStack(alignment: .leading, spacing: 1) {
-                Text("Library")
-                    .scaledFont(size: 22, weight: .semibold, design: .serif)
-                    .foregroundStyle(amber.inkStrong)
-                Text("\(library.count(scope: .unread)) unread")
+                HStack(alignment: .firstTextBaseline, spacing: 14) {
+                    ForEach(Shelf.allCases, id: \.self) { shelfTitle($0) }
+                }
+                .accessibilityElement(children: .contain)
+                Text(shelfCount)
                     .scaledFont(size: 11, weight: .medium)
                     .tracking(0.6)
                     .foregroundStyle(amber.inkFaint)
             }
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
             .padding(.leading, controlsTrailing || controlsRailed ? 10 : 4)
-            Spacer()
+            Spacer(minLength: 8)
+            if shelf == .highlights, let onExpandHighlights {
+                // Prose in a column this narrow is a few words to the line. The same
+                // list, with the same search and order, across the whole glass.
+                AmberIconButton(symbol: "arrow.up.left.and.arrow.down.right", size: 15,
+                                label: String(localized: "Show on the whole screen")) {
+                    AmberKeyboardInstaller.putAway()
+                    showing = nil
+                    onExpandHighlights()
+                }
+            }
             if !controlsRailed {
-                AmberIconButton(symbol: "highlighter", action: onHighlights)
                 AmberIconButton(symbol: "plus", action: onAdd)
             }
             if controlsTrailing {
@@ -93,6 +141,46 @@ struct LibraryPane: View {
         .padding(.bottom, 12)
     }
 
+    /// One shelf's name in the header: the one that is out in the page's strong ink, the
+    /// other faint beside it, waiting. Both at the title's size and weight, so nothing
+    /// in the header moves when they change places.
+    private func shelfTitle(_ which: Shelf) -> some View {
+        let isOn = shelf == which
+        return Button {
+            guard !isOn else { return }
+            searchFocused = false
+            withAnimation(.easeOut(duration: 0.14)) { shelf = which }
+        } label: {
+            Text(which.label)
+                .scaledFont(size: 22, weight: .semibold, design: .serif)
+                // Two words where there was one: at the largest type they give a
+                // little rather than push the buttons off the header.
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .foregroundStyle(isOn ? amber.inkStrong : amber.inkFaint)
+                // A word is a narrow thing to hit. The touch gets the height of the
+                // buttons beside it without the header growing to hold it.
+                .padding(.vertical, 8)
+                .contentShape(Rectangle())
+                .padding(.vertical, -8)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isOn ? [.isHeader, .isSelected] : [])
+    }
+
+    private var shelfCount: String {
+        switch shelf {
+        case .readings:
+            return String(localized: "\(library.count(scope: .unread)) unread")
+        case .highlights:
+            let total = passages.reduce(0) { $0 + $1.marks.count }
+            return total == 1 ? String(localized: "1 passage") : String(localized: "\(total) passages")
+        }
+    }
+
+    /// The field's text, for whichever shelf is out.
+    private var query: Binding<String> { shelf == .readings ? $search : $passageSearch }
+
     private var controls: some View {
         VStack(spacing: 12) {
             HStack(spacing: 8) {
@@ -100,18 +188,21 @@ struct LibraryPane: View {
                     .scaledFont(size: 13)
                     .foregroundStyle(amber.inkMuted)
                     .accessibilityHidden(true)
-                AmberTextField(text: $search,
+                AmberTextField(text: query,
                                isFocused: $searchFocused,
-                               placeholder: String(localized: "Search"),
+                               placeholder: shelf == .readings ? String(localized: "Search")
+                                                               : String(localized: "Search passages and notes"),
                                palette: settings.palette,
                                showsTexture: settings.showTexture,
                                goLabel: String(localized: "Done"),
                                fontSize: 14,
                                strongPlaceholder: true,
-                               onSubmit: {})
+                               onSubmit: { if shelf == .highlights { searchFocused = false } })
                     .frame(minHeight: 19)
-                if !search.isEmpty {
-                    Button { search = "" } label: {
+                    // A field apiece: the two shelves share the well, not what is in it.
+                    .id(shelf)
+                if !query.wrappedValue.isEmpty {
+                    Button { query.wrappedValue = "" } label: {
                         Image(systemName: "xmark.circle.fill")
                             .scaledFont(size: 13)
                             .foregroundStyle(amber.inkMuted)
@@ -129,9 +220,16 @@ struct LibraryPane: View {
                         .strokeBorder(amber.searchRule, lineWidth: 1))
             )
 
-            AmberSegmented(selection: $scope, options: Library.Scope.allCases, label: \.label)
+            switch shelf {
+            case .readings:
+                AmberSegmented(selection: $scope, options: Library.Scope.allCases, label: \.label)
+            case .highlights:
+                AmberSegmented(selection: $order, options: HighlightsOrder.allCases, label: \.label)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel("Sort by")
+            }
 
-            if library.clipboardMayHoldLink && scope != .archive {
+            if shelf == .readings && library.clipboardMayHoldLink && scope != .archive {
                 // The offer, with the system's paste control as the key that takes it
                 // up — the one way to read the clipboard without the system asking.
                 HStack(spacing: 10) {
@@ -217,6 +315,27 @@ struct LibraryPane: View {
             }
         }
         .scrollIndicators(.hidden)
+    }
+
+    // MARK: - Highlights
+
+    @ViewBuilder
+    private var passageList: some View {
+        let groups = passages
+        if groups.isEmpty {
+            HighlightsEmpty(searching: !passageSearch.isEmpty)
+        } else {
+            // A passage here belongs to something you are not in; tapping it opens its
+            // card, where the note is and the way back to the page it came off.
+            HighlightsList(groups: groups, showsSources: order == .source) { article, mark in
+                // A card over a keyboard is a card with half the glass to stand in.
+                AmberKeyboardInstaller.putAway()
+                withAnimation(.drawer) { showing = ShownHighlight(article: article, highlight: mark) }
+            }
+            // A new order is a new list: it starts from its top rather than leaving the
+            // reader wherever the old one happened to be scrolled to.
+            .id(order)
+        }
     }
 
     private func open(_ item: SavedArticle) {

@@ -16,13 +16,18 @@ struct HomePane: View {
 
     @Binding var scope: Library.Scope
     @Binding var search: String
+    @Binding var passageSearch: String
     @Binding var selection: SavedArticle.ID?
     /// Whether the drawer this pane fills is out. The pane goes back to its front page
     /// once the drawer has been put away, so it always comes out on the front page.
     var isOpen: Bool
 
     var onAdd: () -> Void
-    var onHighlights: () -> Void
+    /// Take me to the passage this came off.
+    var onOpenHighlight: (SavedArticle, Highlight) -> Void
+    /// Opens the library's highlights out across the whole glass. Present only where
+    /// the drawer is not already all of it.
+    var onExpandHighlights: (() -> Void)?
     /// Present only where there is page beside the drawer to close it onto.
     var onClose: (() -> Void)?
     var onOpened: () -> Void
@@ -36,6 +41,9 @@ struct HomePane: View {
 
     /// The library list, pushed in over the front page.
     @State private var showingList = false
+    /// Which of the library's shelves it comes in on: the readings from the Library
+    /// row, the passages from the highlighter.
+    @State private var shelf: LibraryPane.Shelf = .readings
     /// The field is the whole pane while it is in use.
     @State private var searching = false
     @State private var query = ""
@@ -50,11 +58,14 @@ struct HomePane: View {
         ZStack(alignment: .topLeading) {
             if showingList {
                 LibraryPane(
+                    shelf: $shelf,
                     scope: $scope,
                     search: $search,
+                    passageSearch: $passageSearch,
                     selection: $selection,
                     onAdd: onAdd,
-                    onHighlights: onHighlights,
+                    onOpenHighlight: onOpenHighlight,
+                    onExpandHighlights: onExpandHighlights,
                     onBack: { withAnimation(.drawer) { showingList = false } },
                     onOpened: onOpened,
                     onRequestDelete: onRequestDelete
@@ -123,7 +134,7 @@ struct HomePane: View {
         .overlay { tileMenuOverlay }
         // Folded shut, the buttons stand in the camera band — see `CameraStrip`.
         .cameraStripRail(clearance: furniture) {
-            AmberIconButton(symbol: "highlighter", action: onHighlights)
+            AmberIconButton(symbol: "highlighter") { showLibrary(on: .highlights) }
             AmberIconButton(symbol: "sun.max", isActive: panelOpen, action: onGlow)
         }
     }
@@ -152,7 +163,7 @@ struct HomePane: View {
                 .accessibilityAddTraits(.isHeader)
             Spacer()
             if !controlsRailed {
-                AmberIconButton(symbol: "highlighter", action: onHighlights)
+                AmberIconButton(symbol: "highlighter") { showLibrary(on: .highlights) }
                 AmberIconButton(symbol: "sun.max", isActive: panelOpen, action: onGlow)
             }
             if let onClose {
@@ -272,9 +283,15 @@ struct HomePane: View {
         }
     }
 
+    /// Pushes the library in, on one shelf or the other.
+    private func showLibrary(on shelf: LibraryPane.Shelf) {
+        self.shelf = shelf
+        withAnimation(.drawer) { showingList = true }
+    }
+
     private var libraryRow: some View {
         Button {
-            withAnimation(.drawer) { showingList = true }
+            showLibrary(on: .readings)
         } label: {
             VStack(spacing: 0) {
                 Hairline()
