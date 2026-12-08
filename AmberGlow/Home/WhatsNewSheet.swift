@@ -29,13 +29,18 @@ struct WhatsNew: Identifiable {
     /// nothing. A point release's entry carries the news of the earlier releases of its
     /// minor version; see `gathered`.
     static let releases: [WhatsNew] = [
+        WhatsNew(version: "1.4.1", items: [
+            Item(symbol: "highlighter",
+                 title: String(localized: "Highlights, in the Library"),
+                 body: String(localized: "Tap Highlights at the top of the Library, beside Readings, for everything you've marked. Search it, and put it in order by date, title or source. On iPad it opens out across the whole screen.")),
+            Item(symbol: "text.viewfinder",
+                 title: String(localized: "Straight to the passage"),
+                 body: String(localized: "Go to a highlight and the page opens on it, in an article or a PDF, with the mark in view above its note.")),
+        ]),
         WhatsNew(version: "1.4", items: [
             Item(symbol: "doc.richtext",
                  title: String(localized: "PDFs from Files"),
                  body: String(localized: "Share a PDF from Files, Mail or any other app and choose Evening Reader, as you would a book. One with an outline gets a contents list in the reader.")),
-            Item(symbol: "highlighter",
-                 title: String(localized: "Highlights, from the Library"),
-                 body: String(localized: "The Library opens on All, with every highlight a tap away at the top.")),
             Item(symbol: "globe",
                  title: String(localized: "The keyboard, in your languages"),
                  body: String(localized: "The amber keyboard now types in more than fifty languages, from Français and Русский to हिन्दी, ไทย and 한국어. It offers the ones you've added in Settings: tap the globe to go to the next, or hold it to choose. Dictation listens in the language you're typing.")),

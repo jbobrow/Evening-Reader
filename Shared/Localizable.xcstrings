@@ -917,6 +917,16 @@
         }
       }
     },
+    "Date": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日期"
+          }
+        }
+      }
+    },
     "Deep amber": {
       "localizations": {
         "zh-Hant": {
@@ -1197,6 +1207,16 @@
         }
       }
     },
+    "Go to a highlight and the page opens on it, in an article or a PDF, with the mark in view above its note.": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前往某個重點時，頁面會直接開在該段落，文章和 PDF 都一樣，重點標記會顯示在附註卡片上方。"
+          }
+        }
+      }
+    },
     "Go to it": {
       "localizations": {
         "zh-Hant": {
@@ -1297,12 +1317,12 @@
         }
       }
     },
-    "Highlights, from the Library": {
+    "Highlights, in the Library": {
       "localizations": {
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "從書庫查看重點"
+            "value": "書庫裡的重點"
           }
         }
       }
@@ -2247,6 +2267,16 @@
         }
       }
     },
+    "Readings": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "讀物"
+          }
+        }
+      }
+    },
     "Reload": {
       "localizations": {
         "zh-Hant": {
@@ -2607,6 +2637,16 @@
         }
       }
     },
+    "Show on the whole screen": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以全螢幕顯示"
+          }
+        }
+      }
+    },
     "Shows more info": {
       "localizations": {
         "zh-Hant": {
@@ -2707,6 +2747,26 @@
         }
       }
     },
+    "Sort by": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排序方式"
+          }
+        }
+      }
+    },
+    "Source": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "來源"
+          }
+        }
+      }
+    },
     "Star": {
       "localizations": {
         "zh-Hant": {
@@ -2797,6 +2857,16 @@
         }
       }
     },
+    "Straight to the passage": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "直達段落"
+          }
+        }
+      }
+    },
     "Support": {
       "localizations": {
         "zh-Hant": {
@@ -2813,6 +2883,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "開始導覽"
+          }
+        }
+      }
+    },
+    "Tap Highlights at the top of the Library, beside Readings, for everything you've marked. Search it, and put it in order by date, title or source. On iPad it opens out across the whole screen.": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在書庫頂端點一下「讀物」旁的「重點」，即可查看你劃過的所有重點。可以搜尋，也可以依日期、標題或來源排序。在 iPad 上還能展開成全螢幕。"
           }
         }
       }
@@ -2903,16 +2983,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "內容超過裝置上模型一次能處理的長度，請試試較短的段落。"
-          }
-        }
-      }
-    },
-    "The Library opens on All, with every highlight a tap away at the top.": {
-      "localizations": {
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "書庫會先顯示「全部」，頂端輕點一下即可查看所有重點。"
           }
         }
       }
@@ -3203,6 +3273,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "這不是 zip 壓縮檔。"
+          }
+        }
+      }
+    },
+    "Title": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "標題"
           }
         }
       }
