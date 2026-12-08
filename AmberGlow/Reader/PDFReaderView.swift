@@ -9,14 +9,32 @@ import PDFKit
 @MainActor
 final class PDFPager: NSObject {
     weak var view: PDFView? {
-        didSet { goToPendingPage() }
+        didSet {
+            // One pager, every PDF opened. A page asked of the last document says
+            // nothing about where this one should open: left standing, it kept every
+            // PDF after it from being put back where the reader left off.
+            laidOut = false
+            if askedOfView { pendingPage = nil; pendingMark = nil }
+            askedOfView = pendingPage != nil
+            if pendingPage == nil { wentToPage = false }
+        }
     }
     weak var scrollView: UIScrollView?
 
-    /// A page asked for before there was a view to ask. Held rather than dropped: opening
+    /// A page asked for before it could be turned to. Held rather than dropped: opening
     /// a PDF from the highlights list asks for the page in the same breath as opening the
-    /// document, and which of the two lands first is not ours to decide.
+    /// document, and which of the two lands first is not ours to decide — nor is there
+    /// anywhere to turn until the document has been laid out. Turned to before then,
+    /// the page stayed where it opened, on the first, with the mark some pages on.
     private var pendingPage: Int?
+    /// Where on that page the passage asked for is, in the page's own coordinates. Nil
+    /// for a page asked for whole — a chapter, from the contents.
+    private var pendingMark: CGRect?
+    /// Whether that page was asked of the view there is now, and not of one to come.
+    private var askedOfView = false
+    /// True once the document's pages have somewhere to be scrolled to — see
+    /// `didLayOut`.
+    private var laidOut = false
     /// True once a particular page has been asked for, so the coordinator's restore of
     /// the last-read position stands down — the reader said where they wanted to be.
     private(set) var wentToPage = false
@@ -83,19 +101,48 @@ final class PDFPager: NSObject {
     }
 
     /// Turn to the page a marked passage is on — the jump from the highlights list.
-    func reveal(pageIndex: Int) {
+    func reveal(pageIndex: Int, mark: CGRect? = nil) {
         pendingPage = pageIndex
+        pendingMark = mark
+        askedOfView = view != nil
         wentToPage = true
         goToPendingPage()
     }
 
+    /// The document is laid out: its pages are where they will be, and one can be
+    /// turned to. Told by the view's coordinator, at the moment it would otherwise put
+    /// the reader back where they left off.
+    ///
+    /// A turn of the loop on from being told: the telling comes from inside the layout
+    /// pass that gave the document its size, and a page turned to before that pass is
+    /// done is turned to at the size it had going in.
+    func didLayOut() {
+        let told = view
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.view === told else { return }
+                self.laidOut = true
+                self.goToPendingPage()
+            }
+        }
+    }
+
     private func goToPendingPage() {
-        guard let pageIndex = pendingPage,
+        guard laidOut, let pageIndex = pendingPage,
               let view, let document = view.document,
               pageIndex >= 0, pageIndex < document.pageCount,
               let page = document.page(at: pageIndex) else { return }
+        let mark = pendingMark
         pendingPage = nil
-        view.go(to: page)
+        pendingMark = nil
+        guard let mark else { view.go(to: page); return }
+        // To the passage, not to the top of the page it is on, and to the upper part of
+        // the glass: its card comes up over the middle, and half of a page set at the
+        // top of a phone stands behind it.
+        let bounds = page.bounds(for: view.displayBox)
+        let lead = view.bounds.height * 0.14 / max(view.scaleFactor, 0.01)
+        let top = min(bounds.maxY, mark.maxY + lead)
+        view.go(to: PDFDestination(page: page, at: CGPoint(x: bounds.minX, y: top)))
     }
 
     @objc private func step() {
@@ -333,8 +380,10 @@ private struct PDFDocumentView: UIViewRepresentable {
             guard !restored, scroll.bounds.height > 0,
                   scroll.contentSize.height > scroll.bounds.height else { return }
             restored = true
-            // A page was asked for while the document was still laying out. Restoring
-            // where the reader left off would pull them straight back off it.
+            // A page was asked for while the document was still laying out. It is
+            // turned to now, and restoring where the reader left off would pull them
+            // straight back off it.
+            parent.pager.didLayOut()
             guard !parent.pager.wentToPage else { return }
             let limit = scroll.contentSize.height - scroll.bounds.height
             guard parent.initialProgress > 0.001 else { return }

@@ -289,11 +289,17 @@ struct ReaderWebView: UIViewRepresentable {
         /// fraction against a height that still has images to lay out can land a chapter
         /// or more off. `load` only ever fires once per document, so this cannot repeat
         /// or compound into a visible jump under the reader's thumb.
+        ///
+        /// A passage jumped to from the highlights list is settled on instead. Opened
+        /// that way the page was put on the mark at `ready`, and this pass — sent to
+        /// where the reader last left off — took it straight back off again: the
+        /// passage's card came up over a page the passage was not on.
         private func settleScroll() {
             guard let web else { return }
             let fraction = parent.article.lastScroll
-            guard fraction > 0.001 else { return }
-            web.evaluateJavaScript("window.__ag && window.__ag.restore(\(fraction));")
+            let restore = fraction > 0.001 ? "window.__ag && window.__ag.restore(\(fraction));" : ""
+            web.evaluateJavaScript(
+                "if (!(window.__agHL && window.__agHL.settle())) { \(restore) }")
         }
 
         func userContentController(_ controller: WKUserContentController,

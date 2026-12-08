@@ -685,7 +685,10 @@ struct DetailPane: View {
                             guard let target = revealHighlight,
                                   let mark = highlights.highlight(target, in: article),
                                   let page = mark.pageIndex else { return }
-                            pdfPager.reveal(pageIndex: page)
+                            // The line of it nearest the top of the page: PDF space
+                            // counts up from the foot.
+                            let top = mark.boxes?.map(\.rect).max { $0.maxY < $1.maxY }
+                            pdfPager.reveal(pageIndex: page, mark: top)
                             reachedPassage()
                         }
                         .overlay {

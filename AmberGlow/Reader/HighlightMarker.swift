@@ -184,6 +184,17 @@ enum HighlightMarker {
             return "";
           };
 
+          // The mark last jumped to, for as long as the reader has left the page where
+          // the jump put it. The page goes on settling after a jump made as it opens —
+          // pictures arrive, and the place the reader last left off is put back a second
+          // time once they have — and a passage asked for by name outranks both, until
+          // the reader moves the page themselves.
+          var revealed = null;
+          ["touchstart", "wheel", "keydown"].forEach(function (name) {
+            document.addEventListener(name, function () { revealed = null; },
+                                      { passive: true, capture: true });
+          });
+
           return {
             /// Draw the whole set, replacing whatever is drawn now.
             ///
@@ -237,17 +248,31 @@ enum HighlightMarker {
               });
             },
 
-            /// Bring one into view — the jump from the highlights list.
+            /// Bring one into view — the jump from the highlights list. False when it
+            /// is not on the page to be brought.
             reveal: function (id) {
               var mark = root().querySelector('mark.ag-hl[data-hl="' + id + '"]');
-              if (!mark) return;
-              // Through the page's own travel where it has one, so a spread turns to
-              // the page the mark is on rather than scrolling to some point inside it.
-              if (window.__ag && window.__ag.scrollToElement) {
-                window.__ag.scrollToElement(mark, "center");
-              } else {
-                mark.scrollIntoView({ block: "center" });
+              if (!mark) return false;
+              revealed = id;
+              // Through the page's own travel in a spread, which turns to the page the
+              // mark is on rather than scrolling to some point inside it.
+              if (window.__ag && window.__ag.paged && window.__ag.paged()) {
+                window.__ag.scrollToElement(mark, "start");
+                return true;
               }
+              // In a column, to the upper part of the glass and not its middle: the
+              // passage's card comes up over the middle, and a mark brought there is
+              // a mark brought to stand behind it.
+              var box = mark.getBoundingClientRect();
+              window.scrollTo(0, Math.max(0, window.scrollY + box.top - window.innerHeight * 0.14));
+              return true;
+            },
+
+            /// Back to the passage that was jumped to, now the page has finished laying
+            /// out — or false, and the page is the caller's to put where it likes: no
+            /// passage was asked for, or the reader has since moved on from it.
+            settle: function () {
+              return revealed ? this.reveal(revealed) : false;
             }
           };
         })();
