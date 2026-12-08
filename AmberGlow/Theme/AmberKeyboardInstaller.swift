@@ -75,6 +75,13 @@ final class AmberKeyboardInstaller {
     static func putAway() {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder),
                                         to: nil, from: nil, for: nil)
+        // The app's own fields turn away every action that comes looking for them down
+        // the responder chain — it is how they keep the system's callout off (see
+        // `AmberInputTextField`) — and this one goes past them with the rest. Asked
+        // through the window they are in, they have no say in it.
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            scene.windows.forEach { $0.endEditing(true) }
+        }
     }
 
     /// The palette can change while a field is up, so the board is re-rendered rather
