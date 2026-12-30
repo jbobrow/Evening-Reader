@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 import UniformTypeIdentifiers
 
 /// The system's paste button, on the ramp.
@@ -8,7 +9,8 @@ import UniformTypeIdentifiers
 /// a field — is what brings up the system's "would like to paste from" dialog, and that
 /// dialog cannot be restyled or stood in for: it is the system asking on the reader's
 /// behalf, not the app, and an amber dialog of our own in front of it would only be a
-/// second question before the grey one. `UIPasteControl` is the one way round it. The tap
+/// second question before the grey one. `UIPasteControl` is the one way round it (and
+/// `PasteControlHost` has what happens when the control itself fails). The tap
 /// on the control *is* the permission, so the contents arrive without a question — and
 /// its face (fill, ink, corners) is ours to set. What is not ours is the type: the label
 /// is set by the system at the body size, so the control is drawn at that size and scaled
@@ -60,16 +62,56 @@ struct AmberPasteControl: UIViewRepresentable {
 }
 
 /// Holds the control at the system's size and scales it to the space it is given.
+///
+/// The control's whole face — fill and label both — is not drawn here. It is a picture
+/// the system renders in another process and lends to the one view inside the control,
+/// and a tap counts only while that picture is the system's own. On a reader's phone the
+/// picture has gone missing: the key came up as a flat tint over nothing, in the
+/// keyboard's blue, and took no tap, so there was no way left to paste a link at all.
+/// Apple's forums have the same control losing its face when an app comes back from
+/// behind another — which is where a reader has just been, copying the link. Three
+/// things are done about it here, since the failure cannot be seen from inside the app:
+///
+/// - the control is made afresh whenever it comes into a window and whenever the app
+///   comes forward again, so a lost picture is asked for again;
+/// - the key's word is set under the control in the app's own ink, and the control's
+///   tint is the key's own fill, so a control with no face still reads as the Paste key;
+/// - a tap that the control lets fall — nothing handed to the sink — is taken up by
+///   reading the pasteboard directly. That way round has the system ask first, in its
+///   own grey; it is the price of the key never being dead.
 final class PasteControlHost: UIView {
     let sink = PasteSink()
     private var control: UIPasteControl?
     private var scale: CGFloat = 1
     private var configuration: UIPasteControl.Configuration?
+    /// The key's word, under the system's. Covered whenever the control has its face.
+    private let standIn = UILabel()
+
+    /// How long the control is given to hand a tap's paste to the sink before the tap is
+    /// taken to have fallen through. The control answers within the tap itself.
+    private static let patience: TimeInterval = 0.5
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .clear
         clipsToBounds = false
+
+        standIn.text = String(localized: "Paste")
+        standIn.textAlignment = .center
+        standIn.adjustsFontSizeToFitWidth = true
+        standIn.minimumScaleFactor = 0.7
+        standIn.isAccessibilityElement = false
+        standIn.isUserInteractionEnabled = false
+        addSubview(standIn)
+
+        addGestureRecognizer(TouchWatch { [weak self] in self?.tapEnded() })
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(cameForward),
+            name: UIApplication.didBecomeActiveNotification, object: nil)
+        for name in [UIPasteboard.changedNotification, UIPasteboard.removedNotification] {
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(boardChanged), name: name, object: nil)
+        }
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -82,14 +124,35 @@ final class PasteControlHost: UIView {
            existing.baseForegroundColor == configuration.baseForegroundColor,
            existing.cornerStyle == configuration.cornerStyle,
            existing.displayMode == configuration.displayMode,
-           self.scale == scale, control != nil {
+           self.scale == scale {
             return
         }
         self.configuration = configuration
         self.scale = scale
+        standIn.font = .systemFont(ofSize: 14 * scale)
+        standIn.textColor = configuration.baseForegroundColor
+        // Out of a window there is nothing to draw it for; `didMoveToWindow` makes it.
+        if window != nil { renew() }
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil { renew() }
+    }
+
+    @objc private func cameForward() {
+        if window != nil { renew() }
+    }
+
+    /// A new control in place of the old, and with it a new request for its face.
+    private func renew() {
+        guard let configuration else { return }
         control?.removeFromSuperview()
         let fresh = UIPasteControl(configuration: configuration)
         fresh.target = sink
+        // What the control falls back on when it has no face is its tint, and in the
+        // keyboard's window that is the system's blue.
+        fresh.tintColor = configuration.baseBackgroundColor
         // The smallest content size holds the label at 14pt, which is the size the rest
         // of the app's callouts set their labels in — from there any other size is a
         // scale away.
@@ -99,11 +162,36 @@ final class PasteControlHost: UIView {
         fresh.accessibilityLabel = String(localized: "Paste")
         addSubview(fresh)
         control = fresh
+        boardChanged()
         setNeedsLayout()
+    }
+
+    /// With nothing on the pasteboard to paste, the system dims the control's whole face
+    /// rather than its label alone, and a word under it would show through. The control
+    /// keeps that state to itself — `isEnabled` stays true — so it is worked out here,
+    /// by the same test: is there text or a link. Asking that reads nothing.
+    @objc private func boardChanged() {
+        // The pasteboard says it has changed on whichever thread changed it.
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { [weak self] in self?.boardChanged() }
+            return
+        }
+        let board = UIPasteboard.general
+        standIn.isHidden = !(board.hasStrings || board.hasURLs)
+    }
+
+    /// A finger came up on the key. If the control does nothing with it, the sink does.
+    private func tapEnded() {
+        let before = sink.deliveries
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.patience) { [weak self] in
+            guard let self, self.window != nil, self.sink.deliveries == before else { return }
+            self.sink.pasteDirectly()
+        }
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        standIn.frame = bounds
         guard let control, bounds.width > 0, bounds.height > 0 else { return }
         control.transform = .identity
         control.bounds = CGRect(x: 0, y: 0,
@@ -113,6 +201,37 @@ final class PasteControlHost: UIView {
     }
 }
 
+/// Sees a finger come up on the key, and nothing else.
+///
+/// It never recognises, so it takes no touch from the control and holds none back: the
+/// control's own handling — which is where the system decides a tap was real — goes on
+/// exactly as it would without it.
+private final class TouchWatch: UIGestureRecognizer {
+    private let onEnd: () -> Void
+
+    init(onEnd: @escaping () -> Void) {
+        self.onEnd = onEnd
+        super.init(target: nil, action: nil)
+        cancelsTouchesInView = false
+        delaysTouchesBegan = false
+        delaysTouchesEnded = false
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        if let view, let touch = touches.first, view.bounds.contains(touch.location(in: view)) {
+            onEnd()
+        }
+        state = .failed
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+        state = .failed
+    }
+
+    override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool { false }
+    override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool { false }
+}
+
 /// Where a paste control delivers what it was given.
 ///
 /// A `UIPasteControl` hands the pasteboard's items to a responder rather than returning
@@ -120,6 +239,9 @@ final class PasteControlHost: UIView {
 /// out of whichever it is handed, and passes it on.
 final class PasteSink: UIResponder {
     var onPaste: (String) -> Void = { _ in }
+    /// How many times the control has handed something over. The host reads it either
+    /// side of a tap to tell whether the control answered.
+    private(set) var deliveries = 0
 
     override init() {
         super.init()
@@ -128,7 +250,19 @@ final class PasteSink: UIResponder {
         pasteConfiguration = configuration
     }
 
+    /// The pasteboard read from code, for a tap the control let fall. This is the read
+    /// the system asks about, and it is one read: a second, after a no, would ask again.
+    func pasteDirectly() {
+        let board = UIPasteboard.general
+        if board.hasStrings {
+            if let text = board.string { onPaste(text) }
+        } else if board.hasURLs {
+            if let url = board.url { onPaste(url.absoluteString) }
+        }
+    }
+
     override func paste(itemProviders: [NSItemProvider]) {
+        deliveries += 1
         guard let provider = itemProviders.first else { return }
         let deliver: (String) -> Void = { [weak self] text in
             DispatchQueue.main.async { self?.onPaste(text) }
