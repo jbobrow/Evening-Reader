@@ -88,6 +88,10 @@ final class DisplaySettings {
     var showBloom: Bool { didSet { write(showBloom, "showBloom") } }
     /// Percent read, or which screenful you are on.
     var progressStyle: ProgressStyle { didSet { write(progressStyle.rawValue, "progressStyle") } }
+    /// The same choice for a PDF, kept apart because it starts from the other answer. A
+    /// PDF's pages are printed on it, and are what anyone else means by "page 12"; an
+    /// article's are only screenfuls, and change with the size of the type.
+    var pdfProgressStyle: ProgressStyle { didSet { write(pdfProgressStyle.rawValue, "pdfProgressStyle") } }
     /// On an iPhone Duo opened sideways, the page is set as a two-page spread with the
     /// crease for its gutter, and turns rather than scrolls. Off, it scrolls as a
     /// column, as it does everywhere else. Nothing on any other device reads this.
@@ -148,6 +152,9 @@ final class DisplaySettings {
         progressStyle = ProgressStyle(
             rawValue: defaults.string(forKey: Self.prefix + "progressStyle") ?? ""
         ) ?? .percent
+        pdfProgressStyle = ProgressStyle(
+            rawValue: defaults.string(forKey: Self.prefix + "pdfProgressStyle") ?? ""
+        ) ?? .pages
         bookView = defaults.object(forKey: Self.prefix + "bookView") as? Bool ?? true
         fullWidthShut = defaults.object(forKey: Self.prefix + "fullWidthShut") as? Bool ?? false
         presets = defaults.data(forKey: Self.prefix + "presets").map(Self.decodePresets) ?? []
@@ -208,6 +215,7 @@ final class DisplaySettings {
         showTexture = restored.showTexture
         showBloom = restored.showBloom
         progressStyle = restored.progressStyle
+        pdfProgressStyle = restored.pdfProgressStyle
         bookView = restored.bookView
         fullWidthShut = restored.fullWidthShut
 

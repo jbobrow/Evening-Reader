@@ -17,9 +17,14 @@ final class PDFPager: NSObject {
             if askedOfView { pendingPage = nil; pendingMark = nil }
             askedOfView = pendingPage != nil
             if pendingPage == nil { wentToPage = false }
+            asked = nil
+            stop()
         }
     }
     weak var scrollView: UIScrollView?
+    /// Told when a page is turned to, since at the foot of the document the page can
+    /// change without the scroll moving, and nothing else would say so.
+    var onTurn: (() -> Void)?
 
     /// A page asked for before it could be turned to. Held rather than dropped: opening
     /// a PDF from the highlights list asks for the page in the same breath as opening the
@@ -39,9 +44,160 @@ final class PDFPager: NSObject {
     /// the last-read position stands down — the reader said where they wanted to be.
     private(set) var wentToPage = false
 
+    /// The page last turned to, and where the scroll stood once it had been. Near the
+    /// foot of the document a page cannot be brought to the top of the glass, and what
+    /// is up there instead is some page before it: until the reader moves, the page
+    /// they asked for is the page they are on.
+    private var asked: (index: Int, offset: CGFloat)?
+
     private var link: CADisplayLink?
     private var velocity: Double = 0
     private var lastFrame: CFTimeInterval = 0
+    /// Where the travel has got to, in full. The scroll view rounds what it is given to
+    /// a whole pixel, so a gentle pull — less than half a pixel a frame — added to what
+    /// it says back was rounded away every time and never went anywhere.
+    private var travelled: CGFloat = 0
+
+    // MARK: - Where we are
+
+    /// How far the scroll can go, from the first page clear of the bar to the last one
+    /// clear of the home indicator.
+    var range: ClosedRange<CGFloat> {
+        guard let scroll = scrollView else { return 0...0 }
+        let inset = scroll.adjustedContentInset
+        let top = -inset.top
+        return top...max(top, scroll.contentSize.height + inset.bottom - scroll.bounds.height)
+    }
+
+    /// Whether there is anywhere to travel: false for a document the glass holds whole.
+    var canScroll: Bool { range.upperBound - range.lowerBound > 1 }
+
+    /// How far through the document the scroll is, or nil where it cannot scroll.
+    var fraction: Double? {
+        guard canScroll, let scroll = scrollView else { return nil }
+        let range = range
+        let along = (scroll.contentOffset.y - range.lowerBound) / (range.upperBound - range.lowerBound)
+        return min(1, max(0, Double(along)))
+    }
+
+    /// Put the scroll where `fraction` says it was.
+    func restore(_ fraction: Double) {
+        guard let scroll = scrollView else { return }
+        let range = range
+        scroll.contentOffset.y = range.lowerBound
+            + (range.upperBound - range.lowerBound) * CGFloat(min(1, max(0, fraction)))
+    }
+
+    /// Keeps the bar's room at the top of the document, and the home indicator's at its
+    /// foot. The line under the bar stays under it when the room changes, so a document
+    /// still at its top stays there.
+    func setRoom(top: CGFloat, bottom: CGFloat) {
+        guard let scroll = scrollView else { return }
+        let inset = UIEdgeInsets(top: top, left: 0, bottom: bottom, right: 0)
+        guard scroll.contentInset != inset else { return }
+        let line = scroll.contentOffset.y + scroll.contentInset.top
+        scroll.contentInset = inset
+        scroll.contentOffset.y = line - top
+    }
+
+    /// Whether the document is being set to a new width, when where the scroll stands
+    /// means nothing and is not to be reported.
+    private(set) var isResizing = false
+
+    /// Marks the line under the bar before the document is set to a new width, and
+    /// gives back what puts it there again after.
+    func keepPlace() -> () -> Void {
+        guard laidOut, let view, let scroll = scrollView,
+              let count = view.document?.pageCount, count > 0 else { return {} }
+        let room = scroll.adjustedContentInset.top
+        let index = page(at: scroll.contentOffset.y + room, of: count)
+        guard let page = view.document?.page(at: index) else { return {} }
+        let line = view.convert(CGPoint(x: view.bounds.midX, y: room), to: page).y
+        let put: () -> Void = { [weak self] in
+            guard let self, let scroll = self.scrollView,
+                  let mark = self.frame(of: CGRect(x: page.bounds(for: view.displayBox).minX, y: line,
+                                                   width: 1, height: 0), on: page) else { return }
+            let range = self.range
+            scroll.contentOffset.y = min(range.upperBound,
+                                         max(range.lowerBound, mark.minY - scroll.adjustedContentInset.top))
+        }
+        isResizing = true
+        return { [weak self] in
+            put()
+            // PDFKit goes on laying out after the pass it is told in, as when it opens.
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.isResizing = false
+                    guard self.view === view else { return }
+                    view.layoutIfNeeded()
+                    put()
+                    self.onTurn?()
+                }
+            }
+        }
+    }
+
+    /// The page being read, counted from nought.
+    ///
+    /// Worked out from where the pages lie rather than asked of `currentPage`, which
+    /// PDFKit brings up to date only once the scroll has gone quiet. Under the scrubber
+    /// it never does until the thumb is let go, and the count stood still while the
+    /// pages went by.
+    ///
+    /// It is the first page with half of itself still showing — or, zoomed past the
+    /// glass, half a glass of it. Over the last screenful the line it is read from
+    /// slides down to the foot, or the last pages of a document whose sheets are
+    /// shorter than the glass would never be counted at all.
+    var pageIndex: Int {
+        guard let scroll = scrollView, let count = view?.document?.pageCount, count > 0 else { return 0 }
+        let offset = scroll.contentOffset.y
+        if let asked {
+            if abs(asked.offset - offset) < 1 { return min(asked.index, count - 1) }
+            self.asked = nil
+        }
+        let inset = scroll.adjustedContentInset
+        let top = offset + inset.top
+        let glass = max(1, scroll.bounds.height - inset.top - inset.bottom)
+
+        var index = page(at: top, of: count)
+        if let frame = frame(of: index), index < count - 1,
+           frame.maxY - top < min(frame.height, glass) / 2 { index += 1 }
+
+        let range = range
+        let last = min(glass, range.upperBound - range.lowerBound)
+        let left = range.upperBound - offset
+        if last > 1, left < last {
+            index = max(index, page(at: top + glass * (1 - max(0, left) / last), of: count))
+        }
+        return index
+    }
+
+    /// The page lying across `y`, or the next one down where `y` falls between two.
+    /// Halved down to rather than walked to: this is asked on every frame of a scroll,
+    /// and a document can have a thousand pages.
+    private func page(at y: CGFloat, of count: Int) -> Int {
+        var low = 0, high = count - 1
+        while low < high {
+            let middle = (low + high) / 2
+            guard let frame = frame(of: middle) else { return low }
+            if frame.maxY > y { high = middle } else { low = middle + 1 }
+        }
+        return low
+    }
+
+    /// Where a page lies in the scrolled document.
+    private func frame(of index: Int) -> CGRect? {
+        guard let view, let page = view.document?.page(at: index) else { return nil }
+        return frame(of: page.bounds(for: view.displayBox), on: page)
+    }
+
+    private func frame(of box: CGRect, on page: PDFPage) -> CGRect? {
+        guard let view, let scroll = scrollView else { return nil }
+        return scroll.convert(view.convert(box, from: page), from: view)
+    }
+
+    // MARK: - Travelling
 
     /// Points per second, signed. Zero stops. Ticked from a display link for the same
     /// reason the article's loop is ticked from `requestAnimationFrame` — the movement
@@ -50,6 +206,11 @@ final class PDFPager: NSObject {
         velocity = points
         guard points != 0 else { stop(); return }
         guard link == nil else { return }
+        // Still coasting from a flick, the page would be pulled two ways at once.
+        if let scroll = scrollView {
+            scroll.setContentOffset(scroll.contentOffset, animated: false)
+            travelled = scroll.contentOffset.y
+        }
         lastFrame = CACurrentMediaTime()
         let link = CADisplayLink(target: self, selector: #selector(step))
         link.add(to: .main, forMode: .common)
@@ -58,9 +219,10 @@ final class PDFPager: NSObject {
 
     /// A page on or back, for VoiceOver's swipe on the scrubber.
     func turn(_ direction: Int) {
-        guard let view else { return }
-        stop()
-        if direction > 0 { view.goToNextPage(nil) } else { view.goToPreviousPage(nil) }
+        guard let document = view?.document else { return }
+        let index = min(document.pageCount - 1, max(0, pageIndex + direction))
+        guard let page = document.page(at: index) else { return }
+        go(to: page)
     }
 
     func stop() {
@@ -112,19 +274,9 @@ final class PDFPager: NSObject {
     /// The document is laid out: its pages are where they will be, and one can be
     /// turned to. Told by the view's coordinator, at the moment it would otherwise put
     /// the reader back where they left off.
-    ///
-    /// A turn of the loop on from being told: the telling comes from inside the layout
-    /// pass that gave the document its size, and a page turned to before that pass is
-    /// done is turned to at the size it had going in.
     func didLayOut() {
-        let told = view
-        DispatchQueue.main.async { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self, self.view === told else { return }
-                self.laidOut = true
-                self.goToPendingPage()
-            }
-        }
+        laidOut = true
+        goToPendingPage()
     }
 
     private func goToPendingPage() {
@@ -135,14 +287,46 @@ final class PDFPager: NSObject {
         let mark = pendingMark
         pendingPage = nil
         pendingMark = nil
-        guard let mark else { view.go(to: page); return }
         // To the passage, not to the top of the page it is on, and to the upper part of
         // the glass: its card comes up over the middle, and half of a page set at the
         // top of a phone stands behind it.
-        let bounds = page.bounds(for: view.displayBox)
-        let lead = view.bounds.height * 0.14 / max(view.scaleFactor, 0.01)
-        let top = min(bounds.maxY, mark.maxY + lead)
-        view.go(to: PDFDestination(page: page, at: CGPoint(x: bounds.minX, y: top)))
+        go(to: page, at: mark, lead: view.bounds.height * 0.08)
+    }
+
+    /// Brings a page up to just under the bar's room, or a passage on it, with `lead`
+    /// kept above.
+    ///
+    /// Done here rather than by `PDFView.go(to:)`, which knows nothing of the room kept
+    /// at the top and would put the page's first lines under the bar.
+    func go(to page: PDFPage, at mark: CGRect? = nil, lead: CGFloat = 0) {
+        guard let view, let scroll = scrollView, let document = view.document,
+              let sheet = frame(of: page.bounds(for: view.displayBox), on: page) else { return }
+        stop()
+        var target = CGPoint(x: scroll.contentOffset.x, y: sheet.minY)
+        if let mark, let passage = frame(of: mark, on: page) {
+            // Never above the page's own top: that is the page before.
+            target.y = max(sheet.minY, passage.minY - lead)
+            // Zoomed in, the passage can be off to one side.
+            let across = scroll.contentOffset.x...(scroll.contentOffset.x + scroll.bounds.width)
+            let furthest = max(0, scroll.contentSize.width - scroll.bounds.width)
+            if furthest > 0, !across.contains(passage.minX) || !across.contains(passage.maxX) {
+                target.x = min(furthest, max(0, passage.minX - 24))
+            }
+        }
+        let range = range
+        target.y = min(range.upperBound, max(range.lowerBound, target.y - scroll.adjustedContentInset.top))
+        asked = nil
+        scroll.setContentOffset(target, animated: false)
+        asked = (document.index(for: page), scroll.contentOffset.y)
+        onTurn?()
+    }
+
+    /// Where a link in the document leads: a height on a page, or a page and no more.
+    func follow(_ destination: PDFDestination) {
+        guard let page = destination.page else { return }
+        let y = destination.point.y
+        guard y != kPDFDestinationUnspecifiedValue else { go(to: page); return }
+        go(to: page, at: CGRect(x: page.bounds(for: view?.displayBox ?? .cropBox).minX, y: y, width: 1, height: 0))
     }
 
     @objc private func step() {
@@ -150,8 +334,11 @@ final class PDFPager: NSObject {
         let now = CACurrentMediaTime()
         let elapsed = min(0.05, now - lastFrame)
         lastFrame = now
-        let limit = max(0, scroll.contentSize.height - scroll.bounds.height)
-        scroll.contentOffset.y = min(limit, max(0, scroll.contentOffset.y + velocity * elapsed))
+        // Moved by something else since — a finger, a pinch — it carries on from there.
+        if abs(travelled - scroll.contentOffset.y) > 1 { travelled = scroll.contentOffset.y }
+        let range = range
+        travelled = min(range.upperBound, max(range.lowerBound, travelled + velocity * elapsed))
+        scroll.contentOffset.y = travelled
     }
 }
 
@@ -178,8 +365,13 @@ struct PDFReaderView: View {
     let fileURL: URL
     /// Where the reader left off, as a fraction.
     var initialProgress: Double = 0
+    /// Room kept at the top of the document for the island and the bar, and at its foot
+    /// for the home indicator. The page runs under both.
+    var topRoom: CGFloat = 0
+    var bottomRoom: CGFloat = 0
     var onProgress: (Double) -> Void = { _ in }
-    /// page, total, fraction read, and the document's length in points.
+    /// page, total, fraction read, and the document's length in points — nought for a
+    /// document the glass holds whole, which has nowhere to be scrolled to.
     var onPages: (Int, Int, Double, CGFloat) -> Void = { _, _, _, _ in }
     /// A bare tap on the page, which puts the chrome away as it does in an article.
     var onTap: () -> Void = {}
@@ -197,6 +389,8 @@ struct PDFReaderView: View {
     var body: some View {
         PDFDocumentView(fileURL: fileURL,
                         initialProgress: initialProgress,
+                        topRoom: topRoom,
+                        bottomRoom: bottomRoom,
                         onProgress: onProgress,
                         onPages: onPages,
                         onTap: onTap,
@@ -224,6 +418,8 @@ struct PDFReaderView: View {
 private struct PDFDocumentView: UIViewRepresentable {
     let fileURL: URL
     var initialProgress: Double
+    var topRoom: CGFloat
+    var bottomRoom: CGFloat
     var onProgress: (Double) -> Void
     var onPages: (Int, Int, Double, CGFloat) -> Void
     var onTap: () -> Void
@@ -258,15 +454,23 @@ private struct PDFDocumentView: UIViewRepresentable {
         // says where it ends by drawing its own rule instead — see `AmberPDFPage`.
         view.pageShadowsEnabled = false
         view.subviews.compactMap { $0 as? UIScrollView }.first
-            .map { $0.showsVerticalScrollIndicator = false }
+            .map {
+                $0.showsVerticalScrollIndicator = false
+                // The room is ours to keep — see `PDFPager.setRoom`. Left to add the
+                // safe area on top of it, the scroll view would keep the island's twice.
+                $0.contentInsetAdjustmentBehavior = .never
+            }
 
         pager.view = view
+        view.onResize = { [weak pager] in pager?.keepPlace() ?? {} }
+        view.onGo = { [weak pager] destination in pager?.follow(destination) }
         context.coordinator.attach(to: view)
         return view
     }
 
     func updateUIView(_ view: PDFView, context: Context) {
         context.coordinator.parent = self
+        pager.setRoom(top: topRoom, bottom: bottomRoom)
         context.coordinator.applyHighlights(highlights, to: view)
     }
 
@@ -282,7 +486,10 @@ private struct PDFDocumentView: UIViewRepresentable {
         private weak var view: PDFView?
         private var offsetToken: NSKeyValueObservation?
         private var sizeToken: NSKeyValueObservation?
+        /// Laid out, and at the place it should open at. Nothing is reported before then,
+        /// or the first page would be saved as where the reader had got to.
         private var restored = false
+        private var settling = false
         /// What is drawn on the pages now, so a redraw is only paid for when the set has
         /// changed — `updateUIView` runs on every glow tweak.
         private var drawnMarks: String?
@@ -295,9 +502,6 @@ private struct PDFDocumentView: UIViewRepresentable {
             NotificationCenter.default.addObserver(
                 self, selector: #selector(selectionChanged),
                 name: .PDFViewSelectionChanged, object: view)
-            NotificationCenter.default.addObserver(
-                self, selector: #selector(pageChanged),
-                name: .PDFViewPageChanged, object: view)
 
             // The scroll view is PDFKit's own and not offered by name, so it is found
             // rather than asked for. Everything that needs it degrades quietly if it is
@@ -305,6 +509,10 @@ private struct PDFDocumentView: UIViewRepresentable {
             // travelling, and the document still reads.
             if let scroll = view.subviews.compactMap({ $0 as? UIScrollView }).first {
                 parent.pager.scrollView = scroll
+                parent.pager.setRoom(top: parent.topRoom, bottom: parent.bottomRoom)
+                parent.pager.onTurn = { [weak self, weak scroll] in
+                    if let scroll { self?.report(scroll) }
+                }
                 offsetToken = scroll.observe(\.contentOffset, options: [.new]) { [weak self] s, _ in
                     MainActor.assumeIsolated { self?.settle(s) }
                 }
@@ -373,46 +581,52 @@ private struct PDFDocumentView: UIViewRepresentable {
         private func settle(_ scroll: UIScrollView) {
             restoreIfNeeded(scroll)
             report(scroll)
+            // The callout stands beside the words, so it goes where they go.
+            if let view, view.currentSelection != nil { report(selectionOf: view) }
         }
 
         @MainActor
         private func restoreIfNeeded(_ scroll: UIScrollView) {
-            guard !restored, scroll.bounds.height > 0,
-                  scroll.contentSize.height > scroll.bounds.height else { return }
-            restored = true
-            // A page was asked for while the document was still laying out. It is
-            // turned to now, and restoring where the reader left off would pull them
-            // straight back off it.
-            parent.pager.didLayOut()
-            guard !parent.pager.wentToPage else { return }
-            let limit = scroll.contentSize.height - scroll.bounds.height
-            guard parent.initialProgress > 0.001 else { return }
-            scroll.contentOffset.y = limit * parent.initialProgress
+            guard !restored, !settling, scroll.bounds.height > 0,
+                  scroll.contentSize.height > 0 else { return }
+            settling = true
+            let place = parent.initialProgress > 0.001 ? parent.initialProgress : 0
+            // Near enough for the first frame, so the page is not seen to jump.
+            if !parent.pager.wentToPage { parent.pager.restore(place) }
+            // And exactly, a turn of the loop on. This is told from inside the layout
+            // pass that first gives the document a size, and that is its full size:
+            // PDFKit fits it to the glass over the several passes that follow, and a
+            // place found before they are done is not the same place after.
+            DispatchQueue.main.async { [weak self, weak scroll] in
+                MainActor.assumeIsolated {
+                    guard let self, let scroll, let view = self.view,
+                          self.parent.pager.view === view else { return }
+                    view.layoutIfNeeded()
+                    self.restored = true
+                    // A page was asked for while the document was still laying out. It
+                    // is turned to now, and restoring where the reader left off would
+                    // pull them straight back off it.
+                    self.parent.pager.didLayOut()
+                    if !self.parent.pager.wentToPage { self.parent.pager.restore(place) }
+                    self.report(scroll)
+                }
+            }
         }
 
         @MainActor
         private func report(_ scroll: UIScrollView) {
-            guard restored, let view, let document = view.document else { return }
-            let viewport = scroll.bounds.height
-            let length = scroll.contentSize.height
-            guard viewport > 0, length > 0 else { return }
-
-            let limit = max(0, length - viewport)
-            let percent = limit > 0 ? min(1, max(0, scroll.contentOffset.y / limit)) : 0
-
-            // The page is the one printed on the paper, asked for rather than worked out.
-            // A web view had to be told the count from the file's own metadata and the
-            // page inferred from how far down the scroll had gone.
+            guard restored, !parent.pager.isResizing, let document = view?.document,
+                  scroll.bounds.height > 0, scroll.contentSize.height > 0 else { return }
             let total = max(1, document.pageCount)
-            let page = view.currentPage.map { document.index(for: $0) + 1 } ?? 1
-
-            parent.onPages(min(total, max(1, page)), total, percent, length)
+            let page = parent.pager.pageIndex + 1
+            // Nothing to scroll is still a document open, and has to be said: kept quiet
+            // about, a single page wore the count of whatever was open before it.
+            guard let percent = parent.pager.fraction else {
+                parent.onPages(page, total, 0, 0)
+                return
+            }
+            parent.onPages(page, total, percent, scroll.contentSize.height)
             parent.onProgress(percent)
-        }
-
-        @objc private func pageChanged() {
-            guard let scroll = parent.pager.scrollView else { return }
-            MainActor.assumeIsolated { report(scroll) }
         }
 
         // MARK: - What is selected
@@ -491,11 +705,41 @@ private struct PDFDocumentView: UIViewRepresentable {
 /// twice: through the responder chain, and by taking off the interaction that contributes
 /// to it on its own, which is the same pair the app's text fields need.
 private final class AmberPDFView: PDFView {
+    /// A link inside the document, tapped. PDFKit would put the place it leads to at the
+    /// very top of the view, which is under the island.
+    var onGo: ((PDFDestination) -> Void)?
+
+    override func go(to destination: PDFDestination) {
+        if let onGo { onGo(destination) } else { super.go(to: destination) }
+    }
+
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool { false }
 
+    /// Asked before the pages are set to a new width; what it gives back is run after.
+    var onResize: (() -> () -> Void)?
+
+    private var laidWidth: CGFloat = 0
+    /// The scale that fitted the pages to that width.
+    private var fitted: CGFloat = 0
+
+    /// A page that filled the width goes on filling it when the glass is turned.
+    ///
+    /// `autoScales` would see to that, but raising the floor under the pages — which
+    /// turning to landscape does — counts as setting their scale by hand, and PDFKit
+    /// stops minding it. Turned upright again, the page kept its landscape size and ran
+    /// off the side. A page the reader has pinched is left at the size they gave it.
     override func layoutSubviews() {
+        let resized = laidWidth > 0 && bounds.width > 0 && bounds.width != laidWidth
+        let filled = fitted > 0 && abs(scaleFactor - fitted) < fitted * 0.01
+        let putBack = resized ? onResize?() : nil
         super.layoutSubviews()
         holdTheFloor()
+        if resized, filled, scaleFactorForSizeToFit > 0 { scaleFactor = scaleFactorForSizeToFit }
+        if bounds.width > 0 {
+            laidWidth = bounds.width
+            fitted = scaleFactorForSizeToFit
+        }
+        putBack?()
     }
 
     /// How far out a PDF may be pinched.
@@ -513,12 +757,13 @@ private final class AmberPDFView: PDFView {
     /// Both are measured at layout rather than when the document arrives, since neither
     /// means anything until the view has been given a size.
     private func holdTheFloor() {
-        guard bounds.width > 0,
-              let page = currentPage ?? document?.page(at: 0) else { return }
+        guard bounds.width > 0 else { return }
         let fit = scaleFactorForSizeToFit
         guard fit > 0 else { return }
-        let sheet = page.bounds(for: displayBox).width
-        let column = sheet > 0 ? Self.narrowestColumn / sheet : fit
+        // The widest sheet, which is the one the fit is made to. Taken from whichever
+        // page was on the glass, the floor rose and fell as sheets of different sizes
+        // went by, and could lift a page off the size it was being read at.
+        let column = Self.narrowestColumn / (bounds.width / fit)
         let floor = min(fit, column)
         if minScaleFactor != floor { minScaleFactor = floor }
         if maxScaleFactor < floor * 8 { maxScaleFactor = floor * 8 }

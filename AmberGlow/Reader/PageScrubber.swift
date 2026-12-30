@@ -93,12 +93,16 @@ enum DocumentPager {
 /// Where the reader is, and a way to travel.
 ///
 /// This stands in for the scroll indicator, which is the one piece of furniture the ramp
-/// could not reach — a grey bar over an amber page. At rest it is only a readout. Tapping
-/// it springs a scrub track up out of the pill: the thumb settles above its resting place
-/// with guide lines running above and below, so the axis you can pull along is visible
-/// before you pull it. Down goes forward, up goes back, and how far you pull sets the
-/// speed. Springing the thumb upward first is what makes downward travel possible at all
-/// — anchored in a corner, a drag toward the bezel has nowhere to go.
+/// could not reach — a grey bar over an amber page. At rest it is only a readout. Tapped,
+/// or pulled upward, the readout rises out of the corner and becomes the thumb of a scrub
+/// track, with guide lines running above and below, so the axis you can pull along is
+/// visible before you pull it. Down goes forward, up goes back, and how far you pull sets
+/// the speed. Raising the thumb first is what makes downward travel possible at all —
+/// anchored in a corner, a drag toward the bezel has nowhere to go.
+///
+/// The readout and the thumb are one view, at two ends of `lift`. A pull that opens the
+/// track is then the same touch that goes on to use it: nothing is swapped under the
+/// finger on the way up.
 struct PageScrubber: View {
     @Environment(\.amber) private var amber
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
@@ -107,7 +111,7 @@ struct PageScrubber: View {
     let page: Int
     let total: Int
     let percent: Double
-    /// Long-pressing the pill switches this, so the choice lives on the thing it
+    /// The switch under the open track sets this, so the choice lives on the thing it
     /// describes rather than in a settings panel two taps away.
     @Binding var style: DisplaySettings.ProgressStyle
     /// Height of the page the control has to live in.
@@ -120,6 +124,10 @@ struct PageScrubber: View {
     /// The page is a two-page spread — see `DisplaySettings.bookView` — so `page` is
     /// the left-hand one of the pair on the glass, and the readout names both.
     var spread = false
+    /// The bar is up over the page. Asking for it is asking where you are as well, so the
+    /// readout comes with it — and then goes its own way, since the bar is there to be
+    /// used and this only to be read.
+    var summoned = false
     /// One page on (1) or back (−1), exactly, where the page can be asked for that —
     /// VoiceOver's swipe. Without it a page is approximated from `scroll`; see `step`.
     var turn: ((Int) -> Void)? = nil
@@ -127,15 +135,29 @@ struct PageScrubber: View {
     var scroll: (Double) -> Void
 
     @State private var isOpen = false
+    /// How far the readout has risen out of the corner: nothing at rest, one when it is
+    /// the thumb of an open track. Set by the finger while it is being pulled up.
+    @State private var lift: CGFloat = 0
+    /// The readout is being drawn up by a finger and has not reached the track yet.
+    @State private var isPulling = false
+    /// Where in the touch the pull began, and where the track opened under it — travel is
+    /// measured from there, not from where the finger first came down.
+    @State private var pullStart: CGFloat = 0
+    @State private var travelStart: CGFloat = 0
+    /// Where in the touch the finger would be on the thumb exactly, after a pull that
+    /// opened the track a little before it got there.
+    @State private var travelTop: CGFloat = 0
+    /// How wide the large number is just now — see `trimNow`.
+    @State private var numberWidth: CGFloat = 84
     /// Vertical travel of the thumb from its resting place.
     @State private var travel: CGFloat = 0
     @State private var isDragging = false
+    /// Held for as long as a finger is really down. A touch the system takes away — a
+    /// call, the app switcher — never reaches the gesture's `onEnded`, and the page
+    /// went on travelling with nobody holding it.
+    @GestureState private var isHeld = false
     @State private var lastTouch = Date()
     @State private var idleTimer: Task<Void, Never>?
-    /// Showing the percent/pages chooser in place of the readout.
-    @State private var styleMenu = false
-    @State private var pressTimer: Task<Void, Never>?
-    @State private var pressHandled = false
     /// Whether the readout is up. It follows the page: present while the reading moves,
     /// gone once it settles.
     @State private var showing = true
@@ -150,27 +172,30 @@ struct PageScrubber: View {
     /// Seconds of stillness before the readout goes. Shorter than the track's own idle
     /// timeout, since this is only a number going away rather than a control closing.
     private let fadeTimeout: Double = 1.6
+    /// The same, for a readout asked for with a tap. Nothing on the page moved to draw
+    /// the eye to it, and it may be wanted for its own tap, so it waits longer.
+    private let summonedTimeout: Double = 3.0
 
-    /// The pill earns its place while you are moving and not otherwise. A readout with
+    /// The readout earns its place while you are moving and not otherwise. A readout with
     /// nothing to report is furniture, and this app puts its furniture away — the chrome
     /// already goes on a tap. Open, it stays: a control being used is not idle, whatever
     /// the page is doing.
     ///
     /// Under VoiceOver it stays. A faded control is not there to be found by a finger
     /// moving over the glass, and nothing else says where the reader is.
-    private var isShowing: Bool { showing || isOpen || styleMenu || voiceOver }
+    private var isShowing: Bool { showing || isOpen || isPulling || voiceOver }
 
-    /// How far above the pill the thumb settles, where there is room for it.
+    /// How far above the corner the thumb settles, where there is room for it.
     private let restAtFullSize: CGFloat = 188
     /// Travel at which the speed curve tops out — reached as the thumb meets the
     /// outermost guide line, so the marks read as the speed range. Held short of `rest`
-    /// so a full downward pull still stops clear of the pill rather than landing on it.
+    /// so a full downward pull still stops clear of the switch rather than landing on it.
     private let travelAtFullSize: CGFloat = 110
     /// The guide track's full span. Its gap is symmetric, so its centre is the thumb's,
     /// and it is sized so the outermost mark sits at `fullTravel`.
     private let trackAtFullSize: CGFloat = 264
 
-    /// Everything above the pill, drawn full size where the page can hold it and shrunk
+    /// Everything above the switch, drawn full size where the page can hold it and shrunk
     /// where it cannot. A phone in landscape leaves barely 330pt of page, and the track
     /// wants 376 — unscaled it would climb over the chrome at the top. The parts scale
     /// together, so the guide marks go on reading as the speed range rather than drifting
@@ -184,6 +209,20 @@ struct PageScrubber: View {
     private var rest: CGFloat { restAtFullSize * scale }
     private var fullTravel: CGFloat { travelAtFullSize * scale }
     private var trackHeight: CGFloat { trackAtFullSize * scale }
+    /// The least the large number is given across, so the thumb keeps its shape as the
+    /// digits come and go.
+    private let largeWidth: CGFloat = 84
+    /// The readout's own middle at rest, above the foot of the control.
+    private let restingMiddle: CGFloat = 18
+    /// How far a finger draws the readout up before it is the thumb: the whole way, so
+    /// that it stays under the finger that is drawing it.
+    private var pullLength: CGFloat { max(1, rest - restingMiddle) }
+    /// How much of the pull, thrown or carried, is enough to go the rest of the way.
+    private let pullToOpen: CGFloat = 0.3
+    /// How much of the pull brings the track open under the finger. Short of the whole of
+    /// it: nearly there looks like there, and a finger that stopped a few points early and
+    /// turned back to scroll was only lowering the readout again.
+    private let pullToCatch: CGFloat = 0.82
     /// How far the readout reaches leftward while held, to clear the finger.
     private let reach: CGFloat = 118
     private let deadZone: CGFloat = 10
@@ -207,42 +246,46 @@ struct PageScrubber: View {
     }
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            if isOpen {
-                // Track and thumb share one centre, so the handle always lands in the
-                // middle of the guide lines. Positioning them separately is what let
-                // them drift apart.
-                ZStack {
-                    track
-                    thumb
-                }
-                .frame(height: trackHeight)
-                .offset(y: -(rest - trackHeight / 2))
+        Rising(lift: lift) { lift in
+            ScrubberLayout(lift: lift, rest: rest, height: rest + trackHeight / 2 + 56) {
+                track
+                    .scaleEffect(0.9 + 0.1 * lift)
+                    .opacity(Self.fade(lift, from: 0.3, to: 0.95))
+                styleSwitch
+                    .scaleEffect(0.7 + 0.3 * lift)
+                    .opacity(Self.fade(lift, from: 0.35, to: 0.9))
+                    .allowsHitTesting(isOpen)
+                readout(lift: lift)
             }
-            if styleMenu { chooser } else { pill }
+            // How far it has risen, for the ground drawn beneath it. Given out from here,
+            // where `lift` is what is on the glass this frame, so the ground comes and
+            // goes with the readout, under the finger or on the spring.
+            //
+            // Nothing while the readout is at rest. The ground is for the open track — a
+            // tall thing standing over a page it has to be read against. The readout on
+            // its own is a small enough mark to carry its own border, and a pool sitting
+            // under it always would be a permanent bright patch in the corner of every
+            // page.
+            .preference(key: ScrubberFootprint.self,
+                        value: max(0, lift) * (rest + trackHeight / 2 + 56))
         }
-        .frame(height: isOpen ? rest + trackHeight / 2 + 56 : 46, alignment: .bottom)
         .opacity(isShowing ? 1 : 0)
-        // Nothing invisible should be tappable. Faded out, the pill is not there at all
-        // — a nudge of the page brings it back, which is the same move that would have
-        // made you want it.
+        // Nothing invisible should be tappable. Faded out, the readout is not there at
+        // all — a nudge of the page brings it back, which is the same move that would
+        // have made you want it.
         .allowsHitTesting(isShowing)
-        // How much room this is taking, for the ground drawn beneath it. Measured rather
-        // than computed so it follows the spring rather than jumping ahead of it.
-        //
-        // Nothing while the pill is at rest. The ground is for the open track — a tall
-        // thing standing over a page it has to be read against. The pill on its own is a
-        // small enough mark to carry its own border, and a pool sitting under it always
-        // would be a permanent bright patch in the corner of every page.
-        .background {
-            GeometryReader { geo in
-                Color.clear.preference(key: ScrubberFootprint.self,
-                                       value: isOpen ? geo.size.height : 0)
-            }
+        .onChange(of: page) { _, _ in reveal() }
+        .onChange(of: summoned) { _, up in
+            // A tap on the page puts an open track away.
+            if isOpen, !isDragging { close(); return }
+            // The bar put away, whatever is left of the longer wait is cut short.
+            if up { reveal(for: summonedTimeout) } else if showing { reveal() }
         }
-        .animation(reduceMotion ? .easeOut(duration: 0.18)
-                                : .spring(response: 0.42, dampingFraction: 0.72),
-                   value: isOpen)
+        .onChange(of: isHeld) { _, held in
+            guard !held else { return }
+            if isPulling { settle(open: lift > pullToOpen) }
+            if isDragging { letGo() }
+        }
         .onChange(of: percent) { _, _ in
             reveal()
             // A scroll the reader made themselves — put the track away.
@@ -253,17 +296,16 @@ struct PageScrubber: View {
         // Shown when the page arrives, so it is known to be there, then away.
         .onAppear { reveal() }
         .onDisappear {
-            idleTimer?.cancel(); pressTimer?.cancel(); fadeTimer?.cancel()
+            idleTimer?.cancel(); fadeTimer?.cancel()
             landing?.cancel()
             if stepTimer != nil { stepTimer?.cancel(); stepTimer = nil; scroll(0) }
         }
         // Drawn to fixed proportions — a thumb that rides between guide lines — so it
         // grows with the reader's text size only so far. Past that, holding a finger on
-        // the pill shows the readout large, as the system's own bars do.
+        // it shows the readout large, as the system's own bars do.
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         // To VoiceOver it is one control: where the reader is, swiped up or down a page
-        // at a time, with the percent/pages choice that a long press makes offered as an
-        // action instead.
+        // at a time, with the percent/pages switch offered as an action instead.
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Position")
         .accessibilityValue(spokenPosition)
@@ -296,42 +338,63 @@ struct PageScrubber: View {
             : String(localized: "Page \(page) of \(total)")
     }
 
-    /// The percent/pages chooser. It takes the pill's place rather than sitting above it:
-    /// the whole control is pinned by its right edge, so replacing the pill lets the
-    /// chooser grow leftward from exactly where the pill was, instead of shoving it aside.
-    private var chooser: some View {
+    // MARK: - Percent or pages
+
+    /// Percent on the left, pages on the right, and a knob that slides to the one in use.
+    /// It stands where the readout was, under the open track, and a tap anywhere on it
+    /// throws it over, as a switch does.
+    private var styleSwitch: some View {
         HStack(spacing: 0) {
-            option(String(localized: "Percent"), .percent)
-            amber.color(0.62, opacity: 0.45).frame(width: 1, height: 18)
-            option(String(localized: "Pages"), .pages)
+            switchIcon("percent", .percent)
+            switchIcon("book.pages", .pages)
         }
-        .background { Capsule().fill(amber.color(0.93)) }
+        .background {
+            Capsule()
+                .fill(amber.color(0.26))
+                .frame(width: switchCell.width, height: switchCell.height)
+                .offset(x: style == .percent ? -switchCell.width / 2 : switchCell.width / 2)
+        }
+        .padding(3)
+        .background { Capsule().fill(amber.color(0.86)) }
         .overlay { Capsule().strokeBorder(amber.color(0.62, opacity: 0.5), lineWidth: 1) }
-        .clipShape(Capsule())
-        .shadow(color: amber.color(0.0, opacity: 0.22), radius: 14, y: 4)
-        .transition(.scale(scale: 0.86, anchor: .trailing).combined(with: .opacity))
+        .shadow(color: amber.color(0.0, opacity: 0.16), radius: 10, y: 4)
+        .contentShape(Capsule().inset(by: -6))
+        // A zero-distance drag rather than a tap, for the reason given at `readout`. It
+        // can be pushed across as well.
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { _ in lastTouch = Date() }
+                .onEnded { value in
+                    let across = value.translation.width
+                    if abs(across) >= 12 {
+                        choose(across > 0 ? .pages : .percent)
+                    } else if abs(value.translation.height) < 12 {
+                        choose(style == .percent ? .pages : .percent)
+                    }
+                }
+        )
     }
 
-    private func option(_ title: String, _ value: DisplaySettings.ProgressStyle) -> some View {
-        let selected = style == value
-        return Text(title)
-            .scaledFont(size: 13, weight: selected ? .semibold : .regular)
-            .foregroundStyle(selected ? amber.color(0.92) : amber.ink)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .background { selected ? amber.color(0.28) : Color.clear }
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0).onEnded { v in
-                    guard abs(v.translation.width) < 12,
-                          abs(v.translation.height) < 12 else { return }
-                    choose(value)
-                }
-            )
+    private let switchCell = CGSize(width: 42, height: 30)
+
+    private func switchIcon(_ symbol: String, _ value: DisplaySettings.ProgressStyle) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 14, weight: .medium))
+            .foregroundStyle(style == value ? amber.color(0.92) : amber.inkMuted)
+            .frame(width: switchCell.width, height: switchCell.height)
     }
 
     /// Current leftward reach of the readout.
-    private var reachNow: CGFloat { isDragging ? reach : 0 }
+    private var reachNow: CGFloat { reach * heldNow }
+
+    /// How far the readout has gone over to its held shape.
+    private var heldNow: CGFloat { isDragging ? 1 : isPulling ? lift : 0 }
+
+    /// What comes off the readout's left-hand side while it is held. At rest the number
+    /// stands in the middle of a body wide enough for any of them, centred on the track.
+    /// Held, that body runs off under the finger and is centred on nothing, and the room
+    /// to the left of a short number is only page covered up.
+    private var trimNow: CGFloat { max(0, (largeWidth - numberWidth) / 2) * heldNow }
 
     // MARK: - Readout
 
@@ -344,62 +407,93 @@ struct PageScrubber: View {
         spread && page < total ? "\(page)–\(page + 1)" : "\(page)"
     }
 
-    private var pill: some View {
-        HStack(spacing: 7) {
-            Image(systemName: "book.pages")
-                .scaledFont(size: 14)
-            if !isOpen {
-                Text(shortLabel)
-                    .scaledFont(size: 12.5, weight: .medium)
-                    .monospacedDigit()
+    /// The readout, and the thumb it becomes.
+    ///
+    /// Two faces in one body: the line of small type it is in the corner, and the large
+    /// number it is on the track. The body is sized between them by `lift`, and one face
+    /// goes as the other comes, so it grows into the thing you drag.
+    private func readout(lift: CGFloat) -> some View {
+        MorphLayout(lift: lift) {
+            smallFace
+                .scaleEffect(1 + 0.5 * lift)
+                .opacity(1 - Self.fade(lift, from: 0.06, to: 0.34))
+            largeFace
+                .scaleEffect(0.55 + 0.45 * lift)
+                .opacity(Self.fade(lift, from: 0.3, to: 0.62))
+        }
+        .background {
+            let shape = RoundedRectangle(cornerRadius: 18 - 2 * lift, style: .continuous)
+            ZStack {
+                shape.fill(amber.color(0.86 + 0.07 * lift))
+                shape.strokeBorder(amber.color(0.62, opacity: 0.5), lineWidth: 1)
             }
+            // Reaches back under the finger. Negative padding grows the shape without
+            // changing the measured width, so the guide marks stay centred on it.
+            .padding(.trailing, -reachNow)
+            .padding(.leading, trimNow)
         }
-        .foregroundStyle(isOpen ? amber.color(0.92) : amber.ink)
-        .padding(.horizontal, isOpen ? 10 : 12)
-        .padding(.vertical, 9)
-        .background { Capsule().fill(amber.color(isOpen ? 0.26 : 0.86)) }
-        .overlay {
-            Capsule().strokeBorder(amber.color(isOpen ? 0.26 : 0.62, opacity: 0.5), lineWidth: 1)
-        }
-        .shadow(color: amber.color(0.0, opacity: 0.16), radius: 10, y: 4)
-        .contentShape(Capsule())
+        .shadow(color: amber.color(0.0, opacity: isDragging ? 0.28 : 0.16 + 0.04 * lift),
+                radius: isDragging ? 20 : 10 + 2 * lift, y: 4 + lift)
+        // Held, the readout slides out to the left so the hand is not sitting on the
+        // number it is being used to read.
+        .offset(x: -reachNow, y: travel)
+        .contentShape(Rectangle().inset(by: -6))
         .accessibilityShowsLargeContentViewer {
             Image(systemName: "book.pages")
             Text(shortLabel)
         }
-        // One gesture, timed by hand. Neither `.onTapGesture` nor `.onLongPressGesture`
-        // survives here — over a web view WebKit's own recognisers take the touch — so
-        // tap and long press are both measured from the zero-distance drag that does win.
+        // One gesture for all of it — a tap, the pull that opens the track, and the
+        // travel along it — so a touch can go from one to the next without being let go.
+        // `.onTapGesture` does not survive here: over a web view WebKit's own recognisers
+        // take the touch, so a tap is measured from the zero-distance drag that does win.
         .gesture(
-            DragGesture(minimumDistance: 0)
+            // Measured on the glass. The readout moves under the finger, and a distance
+            // taken from it would shrink as fast as it was made.
+            DragGesture(minimumDistance: 0, coordinateSpace: .global)
+                .updating($isHeld) { _, held, _ in held = true }
                 .onChanged { value in
-                    guard pressTimer == nil, !pressHandled,
-                          abs(value.translation.width) < 12,
-                          abs(value.translation.height) < 12 else { return }
-                    pressTimer = Task { @MainActor in
-                        try? await Task.sleep(nanoseconds: 400_000_000)
-                        guard !Task.isCancelled else { return }
-                        pressHandled = true
-                        showStyleMenu()
+                    let down = value.translation.height
+                    if isOpen {
+                        // Still coming up after the track caught it: that is the rest of
+                        // the pull, not a wish to go back a page.
+                        if down < travelStart { travelStart = max(down, min(travelStart, travelTop)) }
+                        drag(to: down - travelStart)
+                    } else {
+                        pull(value.translation)
                     }
                 }
                 .onEnded { value in
-                    pressTimer?.cancel()
-                    pressTimer = nil
-                    let wasLongPress = pressHandled
-                    pressHandled = false
-                    guard !wasLongPress,
-                          abs(value.translation.width) < 12,
-                          abs(value.translation.height) < 12 else { return }
-                    if styleMenu { dismissStyleMenu() }
-                    else if isOpen { close() }
-                    else { open() }
+                    if isPulling {
+                        // Thrown counts as carried: where it was going, not where it was.
+                        let thrown = pullStart - value.predictedEndTranslation.height
+                        settle(open: max(lift, thrown / pullLength) > pullToOpen
+                               && thrown > 0)
+                    } else if isOpen {
+                        letGo()
+                    } else if abs(value.translation.width) < 12,
+                              abs(value.translation.height) < 12 {
+                        open()
+                    }
                 }
         )
+        .animation(.spring(response: 0.28, dampingFraction: 0.76), value: isDragging)
     }
 
-    /// The thumb: the readout, enlarged, and the thing you actually drag.
-    private var thumb: some View {
+    private var smallFace: some View {
+        HStack(spacing: 7) {
+            Image(systemName: "book.pages")
+                .scaledFont(size: 14)
+            Text(shortLabel)
+                .scaledFont(size: 12.5, weight: .medium)
+                .monospacedDigit()
+        }
+        .foregroundStyle(amber.ink)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .fixedSize()
+    }
+
+    private var largeFace: some View {
         VStack(spacing: 1) {
             if style == .percent {
                 Text("\(Int((percent * 100).rounded()))%")
@@ -416,43 +510,22 @@ struct PageScrubber: View {
                     .foregroundStyle(amber.inkMuted)
             }
         }
-        .frame(minWidth: 84)
+        .fixedSize()
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+            // Eased here rather than on the body that is trimmed by it: a page turning as
+            // the readout is let go would have the body and its number each keep its own
+            // time on the way back.
+            withAnimation(.easeOut(duration: 0.15)) { numberWidth = width }
+        }
+        .frame(minWidth: largeWidth)
         .padding(.horizontal, 14)
         .padding(.vertical, 11)
-        .background {
-            ZStack {
-                RoundedRectangle(cornerRadius: 16, style: .continuous).fill(amber.color(0.93))
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(amber.color(0.62, opacity: 0.55), lineWidth: 1)
-            }
-            // Reaches back under the finger. Negative padding grows the shape without
-            // changing the measured width, so the guide marks stay centred on the pill.
-            .padding(.trailing, -reachNow)
-        }
-        .shadow(color: amber.color(0.0, opacity: isDragging ? 0.28 : 0.2),
-                radius: isDragging ? 20 : 12, y: 5)
-        // Held, the readout slides out to the left so the hand is not sitting on the
-        // number it is being used to read.
-        .offset(x: -reachNow, y: travel)
-        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .gesture(
-            DragGesture(minimumDistance: 0)
-                .onChanged { value in
-                    isDragging = true
-                    lastTouch = Date()
-                    travel = max(-fullTravel, min(fullTravel, value.translation.height))
-                    scroll(velocity(for: travel))
-                }
-                .onEnded { _ in
-                    isDragging = false
-                    lastTouch = Date()
-                    scroll(0)
-                    withAnimation(.spring(response: 0.34, dampingFraction: 0.7)) { travel = 0 }
-                    startIdleTimer()
-                }
-        )
-        .animation(.spring(response: 0.28, dampingFraction: 0.76), value: isDragging)
-        .transition(.scale(scale: 0.4, anchor: .bottom).combined(with: .opacity))
+        .fixedSize()
+    }
+
+    /// Nothing before `from`, whole after `to`, and even between them.
+    private static func fade(_ lift: CGFloat, from: CGFloat, to: CGFloat) -> Double {
+        Double(min(1, max(0, (lift - from) / (to - from))))
     }
 
     /// Guide lines above and below: the axis, and a hint that further means faster.
@@ -468,7 +541,6 @@ struct PageScrubber: View {
         }
         .frame(height: trackHeight)
         .allowsHitTesting(false)
-        .transition(.opacity)
     }
 
     private func chevron(_ name: String) -> some View {
@@ -494,43 +566,92 @@ struct PageScrubber: View {
     // MARK: - Behaviour
 
     /// Bring the readout up, and start it going away again.
-    private func reveal() {
+    private func reveal(for seconds: Double? = nil) {
         if !showing { withAnimation(.easeOut(duration: 0.16)) { showing = true } }
         fadeTimer?.cancel()
         fadeTimer = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: UInt64(fadeTimeout * 1_000_000_000))
-            guard !Task.isCancelled, !isOpen, !styleMenu, !isDragging else { return }
+            try? await Task.sleep(nanoseconds: UInt64((seconds ?? fadeTimeout) * 1_000_000_000))
+            guard !Task.isCancelled, !isOpen, !isPulling, !isDragging else { return }
             withAnimation(.easeInOut(duration: 0.45)) { showing = false }
         }
     }
 
-    private func showStyleMenu() {
-        UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
-        withAnimation(.spring(response: 0.34, dampingFraction: 0.78)) {
-            isOpen = false
-            travel = 0
-            styleMenu = true
-        }
+    /// The thumb is let go: the page stops, and the thumb springs back to its rest.
+    private func letGo() {
+        isDragging = false
+        travelStart = 0
+        travelTop = 0
         lastTouch = Date()
+        scroll(0)
+        withAnimation(.spring(response: 0.34, dampingFraction: 0.7)) { travel = 0 }
         startIdleTimer()
     }
 
-    private func dismissStyleMenu() {
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { styleMenu = false }
+    private func choose(_ value: DisplaySettings.ProgressStyle) {
+        lastTouch = Date()
+        guard value != style else { return }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        withAnimation(reduceMotion ? .easeOut(duration: 0.18)
+                                   : .spring(response: 0.3, dampingFraction: 0.78)) { style = value }
     }
 
-    private func choose(_ value: DisplaySettings.ProgressStyle) {
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        style = value
-        dismissStyleMenu()
+    /// The readout drawn upward by the finger on it.
+    private func pull(_ moved: CGSize) {
+        if !isPulling {
+            guard moved.height < -8, abs(moved.height) > abs(moved.width) else { return }
+            isPulling = true
+            pullStart = moved.height
+            fadeTimer?.cancel()
+        }
+        let drawn = max(0, (pullStart - moved.height) / pullLength)
+        guard drawn >= pullToCatch else {
+            lift = drawn
+            return
+        }
+        // Caught by the track, and the same touch is now travelling along it.
+        travelStart = moved.height
+        travelTop = min(moved.height, pullStart - pullLength)
+        withAnimation(reduceMotion ? .easeOut(duration: 0.12)
+                                   : .spring(response: 0.26, dampingFraction: 0.82)) {
+            isPulling = false
+            isOpen = true
+            isDragging = true
+            lift = 1
+        }
+        UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+        startIdleTimer()
+        drag(to: 0)
+    }
+
+    private func drag(to distance: CGFloat) {
+        isDragging = true
+        lastTouch = Date()
+        travel = max(-fullTravel, min(fullTravel, distance))
+        scroll(velocity(for: travel))
+    }
+
+    /// Let go on the way up: the rest of the way, or back down.
+    private func settle(open opening: Bool) {
+        if opening { open() } else { close() }
+    }
+
+    /// The readout's rise and fall when no finger is carrying it.
+    private var riseAnimation: Animation {
+        reduceMotion ? .easeOut(duration: 0.18) : .spring(response: 0.42, dampingFraction: 0.76)
     }
 
     private func open() {
         reveal()
-        isOpen = true
-        travel = 0
+        travelStart = 0
+        travelTop = 0
         lastTouch = Date()
         UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+        withAnimation(riseAnimation) {
+            isOpen = true
+            isPulling = false
+            lift = 1
+            travel = 0
+        }
         startIdleTimer()
     }
 
@@ -539,9 +660,13 @@ struct PageScrubber: View {
         idleTimer?.cancel()
         idleTimer = nil
         scroll(0)
-        isOpen = false
-        isDragging = false
-        travel = 0
+        withAnimation(riseAnimation) {
+            isOpen = false
+            isPulling = false
+            isDragging = false
+            lift = 0
+            travel = 0
+        }
     }
 
     private func startIdleTimer() {
@@ -550,10 +675,7 @@ struct PageScrubber: View {
             while !Task.isCancelled {
                 let idle = Date().timeIntervalSince(lastTouch)
                 if idle >= idleTimeout {
-                    if !isDragging {
-                        close()
-                        if styleMenu { dismissStyleMenu() }
-                    }
+                    if !isDragging { close() }
                     return
                 }
                 try? await Task.sleep(nanoseconds: UInt64((idleTimeout - idle) * 1_000_000_000))
@@ -604,6 +726,70 @@ struct PageScrubber: View {
     }
 }
 
+/// Draws its content for the lift that is on the glass, frame by frame, rather than for
+/// the one it is on its way to. The parts of the scrubber come and go at different points
+/// of the rise, and left to animate on their own they would each run straight from one end
+/// to the other.
+private struct Rising<Content: View>: View, Animatable {
+    var lift: CGFloat
+    @ViewBuilder var content: (CGFloat) -> Content
+
+    var animatableData: CGFloat {
+        get { lift }
+        set { lift = newValue }
+    }
+
+    var body: some View { content(lift) }
+}
+
+/// Two faces laid one over the other, in a body sized between them.
+private struct MorphLayout: Layout {
+    var lift: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let small = subviews[0].sizeThatFits(.unspecified)
+        let large = subviews[1].sizeThatFits(.unspecified)
+        return CGSize(width: small.width + (large.width - small.width) * lift,
+                      height: small.height + (large.height - small.height) * lift)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for face in subviews {
+            face.place(at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center, proposal: .unspecified)
+        }
+    }
+}
+
+/// The track, the switch and the readout, in that order.
+///
+/// Track and thumb share one centre, so the handle always lands in the middle of the
+/// guide lines; positioning them separately is what let them drift apart. The control is
+/// as wide as its readout, which is pinned by its right-hand edge, and only as tall as it
+/// has risen, so at rest it takes no more of the page than the readout does.
+private struct ScrubberLayout: Layout {
+    var lift: CGFloat
+    /// The thumb's middle, and the whole height, with the track open.
+    var rest: CGFloat
+    var height: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let readout = subviews[2].sizeThatFits(.unspecified)
+        return CGSize(width: readout.width,
+                      height: readout.height + (height - readout.height) * max(0, lift))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let readout = subviews[2].sizeThatFits(.unspecified)
+        let middle = readout.height / 2 * (1 - lift) + rest * lift
+        subviews[0].place(at: CGPoint(x: bounds.midX, y: bounds.maxY - rest),
+                          anchor: .center, proposal: .unspecified)
+        subviews[1].place(at: CGPoint(x: bounds.midX, y: bounds.maxY),
+                          anchor: .bottom, proposal: .unspecified)
+        subviews[2].place(at: CGPoint(x: bounds.midX, y: bounds.maxY - middle),
+                          anchor: .center, proposal: .unspecified)
+    }
+}
+
 /// How much room the scrubber is taking, or zero when it is closed and wants no ground.
 /// Reported upward because the ground beneath it has to be drawn by the page rather than
 /// by the control — see `ScrubberGround`.
@@ -649,6 +835,8 @@ struct ScrubberGround: View {
                     .padding(.bottom, -50)
                     .blur(radius: 28)
             }
+            // Comes up with the control as it rises, rather than all at once.
+            .opacity(Double(min(1, height / 160)))
             .allowsHitTesting(false)
     }
 }

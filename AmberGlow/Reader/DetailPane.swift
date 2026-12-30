@@ -39,6 +39,9 @@ struct DetailPane: View {
     @State private var pageSpread = false
     /// How tall the bar is, once it has been shown; near enough before then.
     @State private var barHeight: CGFloat = 52
+    /// Where the page stood when the bar came down, or the furthest back it has been
+    /// since — see `followPage`.
+    @State private var barPlace: PagePlace?
     /// An end of the selection is being dragged — see `SelectionGrips`.
     @State private var gripping = false
     @State private var bridge = ReaderBridge()
@@ -144,6 +147,8 @@ struct DetailPane: View {
         .onChange(of: voiceOver) { _, on in
             if on { withAnimation(.easeOut(duration: 0.2)) { chromeVisible = true } }
         }
+        .onChange(of: chromeVisible) { _, up in barPlace = up ? place : nil }
+        .onChange(of: place) { _, now in followPage(to: now) }
         .preference(key: PageHasSelection.self, value: selection != nil || gripping)
         // Folded shut, the buttons stand in the camera band beside the page, the way
         // to the drawer first — see `CameraStrip`.
@@ -157,6 +162,9 @@ struct DetailPane: View {
         // Another article taking its place is a new one starting, not a pause.
         .onChange(of: article?.id) { _, id in
             if id == nil { loadedBody = nil; putDown() } else { sitting = ReadingSitting() }
+            // The last document's count is not this one's, and stands until this one
+            // has been laid out and can say.
+            page = 1; pageCount = 1; percent = 0; documentLength = 0; pageSpread = false
             if id != nil && !voiceOver { chromeVisible = false }
             if id != nil { offerParagraphHint() }
         }
@@ -456,6 +464,38 @@ struct DetailPane: View {
         withAnimation(.easeOut(duration: 0.2)) { chromeVisible.toggle() }
     }
 
+    /// How far down the document the glass is, and how long the document was at the time.
+    private struct PagePlace: Equatable {
+        var down: CGFloat
+        var length: CGFloat
+    }
+
+    private var place: PagePlace {
+        PagePlace(down: percent * max(0, documentLength - pageHeight), length: documentLength)
+    }
+
+    /// Reading on takes the bar away with the page. It was brought down for something, and
+    /// a page moving on under it says that is done — a second tap to be rid of it was one
+    /// more than anybody should owe. Going back leaves it: that is looking for something,
+    /// and the bar is part of looking.
+    ///
+    /// Only the reader's own travel counts. Type set larger, a turn of the device or a
+    /// picture arriving moves the page too, but changes its length as it does, and the
+    /// measure starts again from there. So does anything the display panel does: the bar
+    /// is what it was opened from.
+    private func followPage(to now: PagePlace) {
+        guard chromeVisible, !voiceOver else { return }
+        guard let from = barPlace, abs(from.length - now.length) < 1, !panelOpen else {
+            barPlace = now
+            return
+        }
+        if now.down < from.down {
+            barPlace = now
+        } else if now.down - from.down > 24 {
+            withAnimation(.easeOut(duration: 0.25)) { chromeVisible = false }
+        }
+    }
+
     // MARK: - A good evening's reading
 
     private func noteProgress(_ p: Double, in article: SavedArticle) {
@@ -633,6 +673,8 @@ struct DetailPane: View {
                 ZStack(alignment: .bottomTrailing) {
                     PDFReaderView(fileURL: library.documentURL(for: article),
                                   initialProgress: article.lastScroll,
+                                  topRoom: safeTop + barHeight,
+                                  bottomRoom: safeBottom,
                                   onProgress: { p in noteProgress(p, in: article) },
                                   onPages: { page, total, percent, length in
                                       self.page = page
@@ -696,16 +738,21 @@ struct DetailPane: View {
                                 ScrubberGround(height: scrubberHeight)
                             }
                         }
-                        .ignoresSafeArea(.container, edges: .bottom)
+                        // Under the island and the bar, faded out, as an article is.
+                        .mask { pageMask }
+                        .ignoresSafeArea(.container, edges: [.top, .bottom])
 
-                    if pageCount > 1 {
+                    // A few short pages can all be on the glass at once, and then
+                    // there is nowhere to travel and nothing to count.
+                    if pageCount > 1, documentLength > 0 {
                         PageScrubber(page: page,
                                      total: pageCount,
                                      percent: percent,
-                                     style: Binding(get: { settings.progressStyle },
-                                                    set: { settings.progressStyle = $0 }),
+                                     style: Binding(get: { settings.pdfProgressStyle },
+                                                    set: { settings.pdfProgressStyle = $0 }),
                                      available: pageHeight,
                                      documentLength: documentLength,
+                                     summoned: chromeVisible,
                                      turn: { pdfPager.turn($0) }) { velocity in
                             pdfPager.autoScroll(velocity)
                         }
@@ -812,6 +859,17 @@ struct DetailPane: View {
         }
     }
 
+    /// What a page is seen through, an article's or a PDF's.
+    private var pageMask: some View {
+        ZStack(alignment: .topTrailing) {
+            topFade
+            // Expanded under the camera band, the page keeps a soft corner clear of
+            // the lens.
+            CameraCutout(strip: cameraStrip)
+        }
+        .compositingGroup()
+    }
+
     private func articlePage(for article: SavedArticle, body: String) -> some View {
         // The page runs to the physical bottom of the glass; the scrubber does
         // not. It is a control, so it stays a sibling of the web view rather than
@@ -902,15 +960,7 @@ struct DetailPane: View {
             }
             // The page runs under the island and fades out there rather than stopping
             // at a hard edge, and when the bar is down it fades out beneath that.
-            .mask {
-                ZStack(alignment: .topTrailing) {
-                    topFade
-                    // Expanded under the camera band, the page keeps a soft corner
-                    // clear of the lens.
-                    CameraCutout(strip: cameraStrip)
-                }
-                .compositingGroup()
-            }
+            .mask { pageMask }
             // The web view is otherwise inset by the home-indicator safe area, which
             // left a visible ledge where the document's fill stopped — and at the top it
             // stopped short of the island.
@@ -927,6 +977,7 @@ struct DetailPane: View {
                              // taken in screen heights would understate.
                              documentLength: pageSpread ? documentLength : 0,
                              spread: pageSpread,
+                             summoned: chromeVisible,
                              turn: { bridge.runJavaScript("window.__agPager && window.__agPager.step(\($0));") }) { velocity in
                     bridge.runJavaScript("window.__agPager && window.__agPager.autoScroll(\(velocity));")
                 }

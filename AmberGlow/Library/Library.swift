@@ -494,7 +494,10 @@ final class Library {
 
     func setScroll(_ fraction: Double, for article: SavedArticle) {
         guard let i = articles.firstIndex(where: { $0.id == article.id }) else { return }
-        guard abs(articles[i].lastScroll - fraction) > 0.01 else { return }
+        // A hundredth of an article is a line or two. Of a five-hundred-page PDF it is
+        // five pages, so there the step is half a page.
+        let step = min(0.01, 0.5 / Double(max(1, article.pageCount ?? 1)))
+        guard abs(articles[i].lastScroll - fraction) > step else { return }
         articles[i].lastScroll = fraction
         dirty.insert(articles[i].id)
         edited[articles[i].id] = .now
