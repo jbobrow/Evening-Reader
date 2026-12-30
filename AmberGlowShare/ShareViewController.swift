@@ -10,7 +10,8 @@ import UniformTypeIdentifiers
 /// with the app's own extraction scripts — so a page behind a sign-in is saved with
 /// what the reader could see, where the app, fetching the address later and signed in
 /// to nothing, would be given the wall. The article is stored here and now, pictures
-/// and all, and the app only has to carry it into the library.
+/// and all, and the app only has to carry it into the library. When the article can't
+/// be read out of the page, or not in the time there is, its address is saved instead.
 ///
 /// From anywhere else there is only an address, and it is queued for the app to fetch
 /// when it next opens, as it always has been.
@@ -88,7 +89,9 @@ final class ShareViewController: UIViewController {
         case book(URL)   // a temporary file URL; read before this run ends
         /// A PDF as a file: the same kind of temporary URL, what the file was called,
         /// and the address it came from when the app sharing it gave that too.
-        case pdf(URL, name: String?, source: URL?)
+        /// `page` is where it was open, when it was open in Safari: what is saved
+        /// instead if the file itself can't be.
+        case pdf(URL, name: String?, source: URL?, page: URL? = nil)
     }
 
     private func save() async {
@@ -97,8 +100,14 @@ final class ShareViewController: UIViewController {
             advance(to: Mark.reading, String(localized: "Reading the page…"), over: 4)
         }
         guard let shared = await resolveShared() else {
-            phase = .failed(String(localized: "Nothing to save from here."))
-            finish(after: 1.5)
+            if comesFromSafari {
+                phase = .failed(String(localized: "This page isn't responding."),
+                                detail: String(localized: "Reload it in Safari, then share it again."))
+                finish(after: 2.5)
+            } else {
+                phase = .failed(String(localized: "Nothing to save from here."))
+                finish(after: 1.5)
+            }
             return
         }
 
@@ -107,14 +116,14 @@ final class ShareViewController: UIViewController {
             await saveLink(url, title: title, page: page)
         case .book(let fileURL):
             await saveBook(fileURL)
-        case .pdf(let fileURL, let name, let source):
-            savePDF(fileURL, name: name, source: source)
+        case .pdf(let fileURL, let name, let source, let page):
+            await savePDF(fileURL, name: name, source: source, page: page)
         }
     }
 
     /// A PDF needs no unpacking, so all that is left for the app is its note. The file
     /// is checked here — that it opens, and without a password — and copied on disk.
-    private func savePDF(_ fileURL: URL, name: String?, source: URL?) {
+    private func savePDF(_ fileURL: URL, name: String?, source: URL?, page: URL?) async {
         switch PDFFile.article(for: fileURL, name: name, source: source) {
         case .success(let article):
             let store = ArticleStore.shared
@@ -122,12 +131,21 @@ final class ShareViewController: UIViewController {
             // so the file goes into its folder rather than a second one's.
             let kept = store.append(article).first { $0.url == article.url } ?? article
             guard store.adoptDocument(from: fileURL, for: kept) else {
+                if let page {
+                    store.delete(kept)
+                    await saveLink(page, title: nil, page: nil)
+                    return
+                }
                 phase = .failed(String(localized: "Couldn't save that PDF."))
                 finish(after: 1.6)
                 return
             }
             phase = .saved(kept.title)
             finish(after: 1.1)
+        // Damaged on its way out of Safari, perhaps, and whole where it came from. One
+        // that is locked is locked there too, and is refused as it always was.
+        case .failure(.unreadable) where page != nil:
+            if let page { await saveLink(page, title: nil, page: nil) }
         case .failure(let problem):
             phase = .failed(problem.title, detail: problem.detail)
             finish(after: 3.2)
@@ -272,7 +290,8 @@ final class ShareViewController: UIViewController {
                     // reader's sign-in applies, and saved the way Safari's own copy of
                     // it was before there was a script.
                     if let fileURL = Self.pdfFile(answer) {
-                        return .pdf(fileURL, name: fileURL.lastPathComponent, source: nil)
+                        return .pdf(fileURL, name: fileURL.lastPathComponent, source: nil,
+                                    page: Self.webAddress(answer["url"]))
                     }
                     let page = CapturedPage(scriptAnswer: answer["capture"])
                     let named = (answer["title"] as? String).flatMap { $0.isEmpty ? nil : $0 }
@@ -301,9 +320,40 @@ final class ShareViewController: UIViewController {
     }
 
     /// What `Capture.js` answered with, out of the property list Safari wraps it in.
+    ///
+    /// Safari gives the script about two seconds and then answers for it, with nothing.
+    /// A long page takes longer to read than that, so the script answers in time with
+    /// the page's address and goes on reading, and is asked again — each asking has
+    /// Safari run it again — until it has the article to give. If it never does, the
+    /// address is what comes back from here, and it is saved as a link from any other
+    /// app is, for the app to fetch.
+    ///
+    /// Nil only when the page never answered at all, which is a page that has locked up.
     private static func scriptAnswer(_ provider: NSItemProvider) async -> [String: Any]? {
-        let item = try? await provider.loadItem(forTypeIdentifier: UTType.propertyList.identifier)
-        return (item as? [String: Any])?[NSExtensionJavaScriptPreprocessingResultsKey] as? [String: Any]
+        // Longer than the script gives itself to fetch a PDF, the slowest thing it does.
+        let deadline = Date.now.addingTimeInterval(24)
+        var address: [String: Any]?
+        var silences = 0
+        while Date.now < deadline, silences < 4 {
+            let asked = Date.now
+            let item = try? await provider.loadItem(forTypeIdentifier: UTType.propertyList.identifier)
+            let answer = (item as? [String: Any])?[NSExtensionJavaScriptPreprocessingResultsKey] as? [String: Any]
+            if let answer {
+                guard let waiting = answer["waiting"] as? NSNumber else { return answer }
+                // The same answer over again: nothing is being run, and nothing will
+                // come of asking.
+                if waiting == address?["waiting"] as? NSNumber { break }
+                address = answer
+                silences = 0
+            } else {
+                silences += 1
+            }
+            // Never asked in a tight loop, should an answer ever come straight back.
+            if Date.now.timeIntervalSince(asked) < 0.5 {
+                try? await Task.sleep(nanoseconds: 300_000_000)
+            }
+        }
+        return address
     }
 
     /// The PDF the script fetched, written out as a file under the name its address

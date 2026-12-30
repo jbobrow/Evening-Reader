@@ -150,35 +150,71 @@ function readPDF() {
     .catch(function () { return null; });
 }
 
-return {
-  run: function (request) {
-    var answered = false;
-    var answer = function (capture, pdf) {
-      if (answered) return;
-      answered = true;
-      var page = { url: String(document.URL || ""), title: String(document.title || "") };
-      if (capture) page.capture = capture;
-      if (pdf) page.pdf = pdf;
-      request.completionFunction(page);
-    };
+// Safari waits about two seconds for an answer (measured on iOS 27; it is written down
+// nowhere), then tells the extension there was none: no article, and no address either,
+// which leaves it with nothing to save. Reading a long page takes longer than that, and
+// so does fetching a PDF. But Safari runs this script afresh each time the extension
+// asks, and what one run leaves on the window the next one finds.
+//
+// So the reading is started once and goes on by itself, and each time it is asked for,
+// the answer is whatever there is by then: the article, or the page's address and the
+// word that it is still being read, on which the extension asks again
+// (`ShareViewController.scriptAnswer`). Whatever becomes of the reading, the extension
+// has the address, and can save that.
+var ANSWER_BY = 1000;     // when to answer without the reading
+var HEARD_UNTIL = 1700;   // when an answer can no longer be counted on to be heard
+var FORGET_AFTER = 30000; // when a reading nobody collected is no longer the page's
+
+// Resolves to `{ capture }`, `{ pdf }` or, when neither came of it, `{}`. Never fails.
+function startReading() {
+  return new Promise(function (resolve) {
     if (document.contentType === "application/pdf") {
-      setTimeout(function () { answer(null); }, 20000);
-      readPDF().then(function (pdf) { answer(null, pdf); });
+      setTimeout(function () { resolve({}); }, 20000);
+      readPDF().then(function (pdf) { resolve(pdf ? { pdf: pdf } : {}); });
       return;
     }
-    // Whatever goes wrong in here, the extension still gets the address, and queues it
-    // for the app to fetch as it always has.
     var finish = function () {
       var capture = null;
       try { capture = read(); } catch (e) {}
-      answer(capture);
+      resolve(capture ? { capture: capture } : {});
     };
-    setTimeout(function () { answer(null); }, 9000);
+    setTimeout(function () { resolve({}); }, 9000);
     try {
       wakeLazyContent().then(finish, finish);
     } catch (e) {
       finish();
     }
+  });
+}
+
+return {
+  run: function (request) {
+    var asked = Date.now();
+    var answered = false;
+    var answer = function (found) {
+      if (answered) return;
+      answered = true;
+      var page = { url: String(document.URL || ""), title: String(document.title || "") };
+      for (var key in found) page[key] = found[key];
+      request.completionFunction(page);
+    };
+
+    var reading = window.__agReading;
+    if (!reading || reading.url !== document.URL || asked - reading.started > FORGET_AFTER) {
+      reading = window.__agReading = { url: document.URL, started: asked };
+      reading.done = startReading();
+    }
+    // The time, so that the extension can tell a new answer from the last one repeated.
+    setTimeout(function () { answer({ waiting: asked }); }, ANSWER_BY);
+    reading.done.then(function (found) {
+      // Heard, and so finished with: shared again, the page is read again. The reading
+      // itself holds everything up while it runs, so it can end too late for whoever
+      // asked first, and is then kept for the next time of asking.
+      if (!answered && Date.now() - asked < HEARD_UNTIL && window.__agReading === reading) {
+        delete window.__agReading;
+      }
+      answer(found);
+    });
   },
   finalize: function () {}
 };

@@ -2297,6 +2297,16 @@
         }
       }
     },
+    "Reload it in Safari, then share it again.": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請在 Safari 重新載入，再分享一次。"
+          }
+        }
+      }
+    },
     "Remove": {
       "localizations": {
         "zh-Hant": {
@@ -3203,6 +3213,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "此 EPUB 的資訊清單所描述的書無法用 Evening Reader 打開。"
+          }
+        }
+      }
+    },
+    "This page isn't responding.": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這個頁面沒有回應。"
           }
         }
       }
