@@ -2287,6 +2287,16 @@
         }
       }
     },
+    "Refined scroller": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更好用的捲動工具"
+          }
+        }
+      }
+    },
     "Reload": {
       "localizations": {
         "zh-Hant": {
@@ -2637,12 +2647,12 @@
         }
       }
     },
-    "Share a page from Safari and Evening Reader keeps it as you have it open, so an article you're signed in to read is saved whole, pictures and all, there and then. A link shared from another app is still fetched the next time you open Evening Reader.": {
+    "Share a page from Safari and its contents are stored right away, instead of being fetched later when you open the app.": {
       "localizations": {
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "從 Safari 分享頁面時，Evening Reader 會照你當下打開的樣子儲存，因此需要登入才能閱讀的文章，也會連同圖片當場完整存下。從其他 App 分享的連結，仍會在你下次打開 Evening Reader 時擷取。"
+            "value": "從 Safari 分享頁面時，內容會立即儲存，不必等到下次打開 App 時才擷取。"
           }
         }
       }
@@ -2967,6 +2977,16 @@
         }
       }
     },
+    "Tap the page to show it, then swipe up on it to scroll. It switches between pages and percentage, and PDFs start with pages.": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "點一下頁面即可顯示，在上面向上滑動即可捲動。可在頁數與百分比之間切換，PDF 預設顯示頁數。"
+          }
+        }
+      }
+    },
     "Tap the sun to make the glow warmer or cooler, brighter or dimmer, or to turn the page to night. Keep a glow you like and switch back to it in a tap.": {
       "localizations": {
         "zh-Hant": {
@@ -3217,16 +3237,6 @@
         }
       }
     },
-    "This page isn't responding.": {
-      "localizations": {
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "這個頁面沒有回應。"
-          }
-        }
-      }
-    },
     "This PDF couldn't be opened.": {
       "localizations": {
         "zh-Hant": {
@@ -3333,6 +3343,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "這不是 zip 壓縮檔。"
+          }
+        }
+      }
+    },
+    "This page isn't responding.": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這個頁面沒有回應。"
           }
         }
       }

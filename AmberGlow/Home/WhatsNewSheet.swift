@@ -30,9 +30,12 @@ struct WhatsNew: Identifiable {
     /// minor version; see `gathered`.
     static let releases: [WhatsNew] = [
         WhatsNew(version: "1.4.2", items: [
-            Item(symbol: "square.and.arrow.down",
+            Item(symbol: "arrow.down.to.line",
                  title: String(localized: "Saved as you see it"),
-                 body: String(localized: "Share a page from Safari and Evening Reader keeps it as you have it open, so an article you're signed in to read is saved whole, pictures and all, there and then. A link shared from another app is still fetched the next time you open Evening Reader.")),
+                 body: String(localized: "Share a page from Safari and its contents are stored right away, instead of being fetched later when you open the app.")),
+            Item(symbol: "arrow.up.and.down",
+                 title: String(localized: "Refined scroller"),
+                 body: String(localized: "Tap the page to show it, then swipe up on it to scroll. It switches between pages and percentage, and PDFs start with pages.")),
         ]),
         WhatsNew(version: "1.4.1", items: [
             Item(symbol: "highlighter",
