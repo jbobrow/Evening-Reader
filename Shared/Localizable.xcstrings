@@ -2417,6 +2417,16 @@
         }
       }
     },
+    "Saved as you see it": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照你看到的樣子儲存"
+          }
+        }
+      }
+    },
     "Saved glows": {
       "localizations": {
         "zh-Hant": {
@@ -2593,6 +2603,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "從「檔案」、「郵件」或其他 App 分享 PDF，然後選擇 Evening Reader，就像分享書籍一樣。附有大綱的 PDF 在閱讀時會有目錄。"
+          }
+        }
+      }
+    },
+    "Share a page from Safari and Evening Reader keeps it as you have it open, so an article you're signed in to read is saved whole, pictures and all, there and then. A link shared from another app is still fetched the next time you open Evening Reader.": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "從 Safari 分享頁面時，Evening Reader 會照你當下打開的樣子儲存，因此需要登入才能閱讀的文章，也會連同圖片當場完整存下。從其他 App 分享的連結，仍會在你下次打開 Evening Reader 時擷取。"
           }
         }
       }
