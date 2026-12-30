@@ -56,13 +56,18 @@ struct CapturedPage: Codable {
     /// cannot see the library, only what it has put in the app group; if the address
     /// turns out to be one the library already has, the page is what the app fills that
     /// article in from (`ArticleStore.drainInbox`), and otherwise the app drops it.
-    func fill(_ article: SavedArticle, in store: ArticleStore) async -> SavedArticle? {
+    ///
+    /// `pictures` is told how far through the page's pictures it has got, for a card
+    /// that is showing the save as it goes.
+    func fill(_ article: SavedArticle, in store: ArticleStore,
+              pictures: ((_ done: Int, _ total: Int) -> Void)? = nil) async -> SavedArticle? {
         var updated = article
         describe(&updated)
         // Queued as a bare address, it is named after one. Now it has a title, its note
         // and folder take that name before anything more is written into them.
         await store.rename(updated)
-        let offline = await OfflineAssets.localize(html: html, article: updated, store: store)
+        let offline = await OfflineAssets.localize(html: html, article: updated, store: store,
+                                                   progress: pictures)
         guard !Task.isCancelled, store.writeBody(offline.html, for: updated) else { return nil }
         updated.state = .ready
         // The record before the note: a note that reaches another device before its

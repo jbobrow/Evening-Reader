@@ -16,15 +16,35 @@ import UniformTypeIdentifiers
 /// when it next opens, as it always has been.
 final class ShareViewController: UIViewController {
 
-    private var phase: SavePhase = .working {
+    private var phase: SavePhase = .working() {
         didSet {
             host?.rootView = SaveCard(phase: phase, palette: palette)
             // The card changes under VoiceOver's finger without it moving, so the
-            // outcome is said aloud.
-            if UIAccessibility.isVoiceOverRunning {
+            // outcome is said aloud. The steps on the way to it are not: they would
+            // talk over one another, and over the outcome.
+            if UIAccessibility.isVoiceOverRunning, !phase.isWorking {
                 UIAccessibility.post(notification: .announcement, argument: phase.spoken)
             }
         }
+    }
+
+    /// Moves the card on while the save is under way: the step it has reached, and how
+    /// far along the whole save that is. Only ever forwards, and never once the outcome
+    /// is up — word of a picture can arrive after the card has said Saved.
+    private func advance(to fraction: Double, _ step: String? = nil, over seconds: Double = 0.25) {
+        guard case .working(let current, let reached, _) = phase,
+              fraction >= (reached ?? 0) else { return }
+        phase = .working(step: step ?? current, progress: fraction, over: seconds)
+    }
+
+    /// How the line on the card is shared out between the steps of saving a page from
+    /// Safari. Reading the page is Safari's to do, and says nothing of how far it has
+    /// got, so the line is drawn out across its share over about as long as a page
+    /// takes; the pictures are counted.
+    private enum Mark {
+        static let reading = 0.4
+        static let read = 0.45
+        static let pictures = 0.95
     }
 
     private var host: UIHostingController<SaveCard>?
@@ -72,6 +92,10 @@ final class ShareViewController: UIViewController {
     }
 
     private func save() async {
+        // Safari is about to run the script in the page; nothing comes back until it has.
+        if comesFromSafari {
+            advance(to: Mark.reading, String(localized: "Reading the page…"), over: 4)
+        }
         guard let shared = await resolveShared() else {
             phase = .failed(String(localized: "Nothing to save from here."))
             finish(after: 1.5)
@@ -147,7 +171,16 @@ final class ShareViewController: UIViewController {
         // Then the article itself, as the app would store it. The pictures are the slow
         // part, on a slow connection; past a point the card stops waiting for them, and
         // the app finishes from the page kept above.
-        let storing = Task { await page.fill(waiting, in: store) }
+        advance(to: Mark.read)
+        let storing = Task {
+            await page.fill(waiting, in: store) { [weak self] done, total in
+                guard total > 0 else { return }
+                Task { @MainActor in
+                    self?.advance(to: Mark.read + (Mark.pictures - Mark.read) * Double(done) / Double(total),
+                                  String(localized: "Saving pictures, \(done) of \(total)"))
+                }
+            }
+        }
         let limit = Task {
             try? await Task.sleep(nanoseconds: Self.patience)
             storing.cancel()
@@ -195,6 +228,17 @@ final class ShareViewController: UIViewController {
         } catch {
             phase = .failed(String(localized: "That doesn't look like a book Evening Reader can open."))
             finish(after: 1.8)
+        }
+    }
+
+    /// Whether this is a page from Safari, which answers with what its script read
+    /// rather than with an address or a file.
+    private var comesFromSafari: Bool {
+        let items = extensionContext?.inputItems as? [NSExtensionItem] ?? []
+        return items.contains { item in
+            (item.attachments ?? []).contains {
+                $0.hasItemConformingToTypeIdentifier(UTType.propertyList.identifier)
+            }
         }
     }
 
@@ -343,7 +387,10 @@ final class ShareViewController: UIViewController {
 // MARK: - Card
 
 enum SavePhase: Equatable {
-    case working
+    /// On the way. For a page from Safari, which is saved in steps that can take a
+    /// moment each, with the step it has reached and how far along the save is, from
+    /// nothing to one; `over` is how long the line takes to get there.
+    case working(step: String? = nil, progress: Double? = nil, over: Double = 0.25)
     case saved(String)
     /// A headline and, for a book that was refused (locked, or a loan ticket rather than
     /// a book), the fuller explanation — too long to fit as the headline itself.
@@ -365,10 +412,15 @@ enum SavePhase: Equatable {
         }
     }
 
+    var isWorking: Bool {
+        if case .working = self { return true }
+        return false
+    }
+
     var detail: String? {
         switch self {
         case .saved(let title): return title
-        case .working: return nil
+        case .working(let step, _, _): return step
         case .failed(_, let detail): return detail ?? String(localized: "Try sharing the page itself.")
         }
     }
@@ -417,8 +469,14 @@ private struct SaveCardFace: View {
                     .font(.system(size: detailSize))
                     .foregroundStyle(palette.color(0.34))
                     .multilineTextAlignment(.center)
+                    // The count of pictures goes by without the words shifting about.
+                    .monospacedDigit()
                     // More lines when the type is large, so a long explanation still fits.
                     .lineLimit(typeSize.isAccessibilitySize ? 12 : 5)
+            }
+            if case .working(_, let progress?, let seconds) = phase {
+                ProgressLine(fraction: progress, seconds: seconds, palette: palette)
+                    .padding(.top, 2)
             }
         }
         // One card, one thing said: "Saved to Evening Reader, the article's title".
@@ -436,5 +494,38 @@ private struct SaveCardFace: View {
                 .shadow(color: palette.color(0.95, opacity: 0.5), radius: 30)
         )
         .padding(24)
+    }
+}
+
+/// How far the save has got, as a line of the card's own ink filling a track of its
+/// edge colour. It is drawn towards each new mark rather than set on it, so a save that
+/// is over in a second is still seen to have gone from one end to the other.
+private struct ProgressLine: View {
+    let fraction: Double
+    let seconds: Double
+    let palette: AmberPalette
+
+    @State private var shown: Double = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Capsule()
+            .fill(palette.color(0.62))
+            .frame(width: 180, height: 3)
+            .overlay(alignment: .leading) {
+                Capsule()
+                    .fill(palette.color(0.10))
+                    .frame(width: 180 * min(max(shown, 0), 1), height: 3)
+            }
+            // The step beside it says the same thing in words.
+            .accessibilityHidden(true)
+            .onAppear { move(to: fraction) }
+            .onChange(of: fraction) { _, mark in move(to: mark) }
+    }
+
+    private func move(to mark: Double) {
+        // A line sliding for four seconds is motion for its own sake to a reader who
+        // has asked for less of it; it steps instead.
+        withAnimation(reduceMotion ? nil : .easeOut(duration: seconds)) { shown = mark }
     }
 }

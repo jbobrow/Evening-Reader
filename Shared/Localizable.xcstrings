@@ -2267,6 +2267,16 @@
         }
       }
     },
+    "Reading the page…": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在讀取頁面…"
+          }
+        }
+      }
+    },
     "Readings": {
       "localizations": {
         "zh-Hant": {
@@ -2443,6 +2453,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "已儲存到 Evening Reader"
+          }
+        }
+      }
+    },
+    "Saving pictures, %lld of %lld": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在儲存圖片，第 %1$lld 張，共 %2$lld 張"
           }
         }
       }

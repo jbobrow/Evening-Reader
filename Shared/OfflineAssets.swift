@@ -33,18 +33,28 @@ enum OfflineAssets {
         var assets: [String: String] = [:]
     }
 
-    static func localize(html: String, article: SavedArticle, store: ArticleStore) async -> Localized {
+    /// `progress`, when someone is watching the save — the share sheet's card — is told
+    /// how many of the page's pictures have been dealt with, kept or not, and how many
+    /// there are, after each one. Called from wherever this is running.
+    static func localize(html: String, article: SavedArticle, store: ArticleStore,
+                         progress: ((_ done: Int, _ total: Int) -> Void)? = nil) async -> Localized {
         var out = ""
         var rest = Substring(html)
         var budget = maxBytesTotal
         var saved = 0
         var stored: [String: String] = [:]
+        // Counted only when it will be reported: a second pass over the page otherwise.
+        let total = progress == nil ? 0 : html.occurrences(of: "<img", options: .caseInsensitive)
+        var seen = 0
 
         while let start = rest.range(of: "<img", options: .caseInsensitive) {
             guard let tagEnd = endOfTag(in: rest, from: start.upperBound) else { break }
             out += rest[rest.startIndex..<start.lowerBound]
             let tag = String(rest[start.lowerBound..<tagEnd])
             rest = rest[tagEnd...]
+            // On the way out of this turn of the loop, however it is left.
+            seen += 1
+            defer { progress?(min(seen, total), total) }
 
             guard saved < maxImages,
                   let src = value(of: "src", in: tag),
@@ -236,6 +246,19 @@ enum OfflineAssets {
         }
         let ext = url.pathExtension.lowercased()
         return ext.isEmpty ? "img" : ext
+    }
+}
+
+private extension String {
+    /// How many times `text` occurs.
+    func occurrences(of text: String, options: String.CompareOptions) -> Int {
+        var count = 0
+        var from = startIndex
+        while let found = range(of: text, options: options, range: from..<endIndex) {
+            count += 1
+            from = found.upperBound
+        }
+        return count
     }
 }
 
