@@ -26,6 +26,9 @@ struct SavedArticle: Codable, Identifiable, Hashable {
     var siteName: String?
     var excerpt: String?
     var wordCount: Int = 0
+    /// How many minutes the page itself says it takes to read. Nil when it doesn't say,
+    /// and on anything saved before this was kept.
+    var statedMinutes: Int?
     var addedAt: Date = .now
     var publishedAt: Date?
     var readAt: Date?
@@ -75,7 +78,9 @@ struct SavedArticle: Codable, Identifiable, Hashable {
         return String(localized: "\(estimatedMinutes) min")
     }
 
-    var estimatedMinutes: Int { max(1, Int((Double(wordCount) / 235.0).rounded())) }
+    /// The publisher's figure where the page gave one, so the reader is never shown two;
+    /// otherwise counted from the words.
+    var estimatedMinutes: Int { statedMinutes ?? max(1, Int((Double(wordCount) / 235.0).rounded())) }
 
     /// What is left, for something part-way through: "14 min left", "3 pages left". Nil
     /// for anything not yet begun, where the whole length is the honest figure.

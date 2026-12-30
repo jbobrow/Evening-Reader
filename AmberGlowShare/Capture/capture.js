@@ -122,6 +122,7 @@ function read() {
     published: String(result.published || ""),
     excerpt: String(result.excerpt || ""),
     wordCount: Number(result.wordCount) || 0,
+    minutes: Number(result.minutes) || 0,
     html: String(result.html),
     markdown: String(result.markdown || "")
   };

@@ -14,6 +14,8 @@ struct CapturedPage: Codable {
     var published: String
     var excerpt: String
     var wordCount: Int
+    /// How many minutes the page says it takes to read, when it says.
+    var minutes: Int?
     var html: String
     var markdown: String
 
@@ -29,6 +31,7 @@ struct CapturedPage: Codable {
         published = text("published")
         excerpt = text("excerpt")
         wordCount = (fields["wordCount"] as? NSNumber)?.intValue ?? 0
+        minutes = (fields["minutes"] as? NSNumber)?.intValue
         self.html = html
         markdown = text("markdown")
     }
@@ -40,6 +43,7 @@ struct CapturedPage: Codable {
         article.siteName = site.isEmpty ? nil : site
         article.excerpt = excerpt.isEmpty ? nil : String(excerpt.prefix(320))
         article.wordCount = wordCount
+        article.statedMinutes = minutes.flatMap { $0 > 0 ? $0 : nil }
         article.publishedAt = PublishedDate.parse(published)
     }
 

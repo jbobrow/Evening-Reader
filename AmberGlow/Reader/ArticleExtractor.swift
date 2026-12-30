@@ -13,6 +13,8 @@ struct ExtractionResult: Codable {
     var excerpt: String
     var leadImage: String
     var wordCount: Int
+    /// How many minutes the page says it takes to read. Nil or zero when it doesn't say.
+    var minutes: Int?
     var length: Int
     var html: String
     /// The article as Markdown, from the Defuddle pass. Empty from the app's own
@@ -30,6 +32,7 @@ extension ExtractionResult {
         self.init(ok: true, reason: "", url: url.absoluteString, title: page.title,
                   byline: page.byline, site: page.site, published: page.published,
                   excerpt: page.excerpt, leadImage: "", wordCount: page.wordCount,
+                  minutes: page.minutes,
                   length: page.html.count, html: page.html, markdown: page.markdown,
                   source: "share")
     }

@@ -1077,6 +1077,122 @@
     }
   }
 
+  // The line many pages set under the headline — "8 min read · Nov 12, 2024", under the
+  // author's name — says what the reader's own header does, and is that header: what it
+  // gives is taken for ours, and it comes out of the article. How long an article takes
+  // is the publisher's to say where they have said it; ours is only a count of words.
+  // So is the day: the one the page shows is the day the article came out, where the one
+  // in its metadata can be the day it was last touched (Medium's is).
+  //
+  // Only looked for ahead of the first real paragraph. "A 10 min read" further down is
+  // the article talking.
+  var MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+  var MONTH = "(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?";
+  var MONTH_FIRST = new RegExp("^" + MONTH + "\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(\\d{4}))?$", "i");
+  var DAY_FIRST = new RegExp("^(\\d{1,2})(?:st|nd|rd|th)?\\s+" + MONTH + "(?:,?\\s+(\\d{4}))?$", "i");
+  var MINUTES = /^(?:(?:estimated\s+)?read(?:ing)?(?:\s+time)?\s*:?\s*)?(?:about\s+|~\s*)?(\d{1,3})\s*-?\s*min(?:ute)?s?\.?(?:\s+(?:to\s+)?read(?:ing)?(?:\s+time)?)?$/i;
+
+  function minutesIn(said) {
+    var m = said.match(MINUTES);
+    // "8 min" alone could be a length of anything; it has to say it is for reading.
+    return m && /read/i.test(said) ? parseInt(m[1], 10) : 0;
+  }
+
+  // "2024-11-12", for a day written out; "" for anything else.
+  function dayIn(said) {
+    var m = said.match(MONTH_FIRST), month, day, year;
+    if (m) { month = m[1]; day = m[2]; year = m[3]; }
+    else if ((m = said.match(DAY_FIRST))) { day = m[1]; month = m[2]; year = m[3]; }
+    else return "";
+    month = MONTHS.indexOf(month.toLowerCase()) + 1;
+    day = parseInt(day, 10);
+    if (day < 1 || day > 31) return "";
+    if (!year) {
+      // No year is how a page writes a day in the year just gone.
+      var now = new Date();
+      year = now.getFullYear();
+      if (new Date(year, month - 1, day) > now) year -= 1;
+    }
+    return year + "-" + (month < 10 ? "0" : "") + month + "-" + (day < 10 ? "0" : "") + day;
+  }
+
+  function isByline(said) {
+    return !!byline && said.replace(/^by\s+/i, "").toLowerCase() === byline.toLowerCase();
+  }
+
+  var minutes = 0;
+  (function readDateline() {
+    var blocks = container.querySelectorAll("p,li,h2,h3,h4,h5,h6,div");
+    var names = [];
+    for (var b = 0, looked = 0; b < blocks.length && looked < 10; b++) {
+      var block = blocks[b];
+      if (block.querySelector("p,li,h2,h3,h4,h5,h6,div")) continue;
+      var said = txt(block);
+      if (!said) continue;
+      if (said.length > 160) return;
+      looked++;
+      if (isByline(said) && !block.querySelector("img")) { names.push(block); continue; }
+
+      // The line in its parts: what the page set apart in elements of their own, or with
+      // a dot or a bar.
+      var walker = doc.createTreeWalker(block, NodeFilter.SHOW_TEXT, null), parts = [];
+      while (walker.nextNode()) {
+        var bits = walker.currentNode.nodeValue.split(/[\u00b7\u2022|]/);
+        for (var i = 0; i < bits.length; i++) {
+          var bit = bits[i].replace(/\s+/g, " ").trim();
+          if (bit) parts.push({ node: walker.currentNode, said: bit });
+        }
+      }
+      var found = 0, day = "", rest = [];
+      for (var p = 0; p < parts.length; p++) {
+        var length = minutesIn(parts[p].said), on = dayIn(parts[p].said);
+        if (length && !found) found = length;
+        else if (on && !day) day = on;
+        else if (!isByline(parts[p].said)) rest.push(parts[p]);
+      }
+      if (!found) continue;
+
+      minutes = found;
+      // The same day either way keeps the metadata's, which has the hour as well.
+      if (day && Math.abs(new Date(published) - new Date(day)) < 36 * 3600 * 1000) day = "";
+      if (day) published = day;
+
+      // What else the line said, if anything — a section, a subtitle — is kept, with
+      // its parts held apart.
+      if (rest.length) {
+        var kept = doc.createElement("p"), last = null;
+        for (var r = 0; r < rest.length; r++) {
+          if (last) kept.appendChild(doc.createTextNode(last === rest[r].node ? " \u00b7 " : " "));
+          last = rest[r].node;
+          var link = last.parentNode && last.parentNode.closest ? last.parentNode.closest("a") : null;
+          var piece = doc.createTextNode(rest[r].said);
+          if (link && block.contains(link)) {
+            var copy = doc.createElement("a");
+            copy.setAttribute("href", attr(link, "href"));
+            copy.appendChild(piece);
+            piece = copy;
+          }
+          kept.appendChild(piece);
+        }
+        while (block.firstChild) block.removeChild(block.firstChild);
+        while (kept.firstChild) block.appendChild(kept.firstChild);
+      } else if (block.parentNode) {
+        block.parentNode.removeChild(block);
+      }
+      // The author's name on a line of its own, above it or just below, is the rest of
+      // the same header.
+      for (var a = b + 1; a < blocks.length && a < b + 4; a++) {
+        if (blocks[a].querySelector("p,li,h2,h3,h4,h5,h6,div,img") || !txt(blocks[a])) continue;
+        if (!isByline(txt(blocks[a]))) break;
+        names.push(blocks[a]);
+      }
+      for (var n = 0; n < names.length; n++) {
+        if (names[n].parentNode) names[n].parentNode.removeChild(names[n]);
+      }
+      return;
+    }
+  })();
+
   // Comments a page's tools leave in its markup ("Generated by ai2html") are no part
   // of the article.
   var notes = doc.createTreeWalker(container, NodeFilter.SHOW_COMMENT, null);
@@ -1098,6 +1214,8 @@
     excerpt: excerpt.trim(),
     leadImage: lead,
     wordCount: words,
+    // How long the page says it takes to read; 0 when it doesn't say.
+    minutes: minutes,
     length: articleText.length,
     html: container.innerHTML,
     // Filled in by the Defuddle pass, which is where Markdown comes from; declared

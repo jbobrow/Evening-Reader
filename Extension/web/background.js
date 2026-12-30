@@ -119,8 +119,8 @@ async function read(tabId) {
     }
     const result = merged(primary, second);
     if (!result) return null;
-    const { title, byline, site, published, excerpt, wordCount, html, markdown } = result;
-    return { title, byline, site, published, excerpt, wordCount, html, markdown };
+    const { title, byline, site, published, excerpt, wordCount, minutes, html, markdown } = result;
+    return { title, byline, site, published, excerpt, wordCount, minutes, html, markdown };
   } catch {
     return null;
   }

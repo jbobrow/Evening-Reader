@@ -313,6 +313,7 @@ final class Library {
             updated.siteName = result.site.isEmpty ? nil : result.site
             updated.excerpt = result.excerpt.isEmpty ? nil : String(result.excerpt.prefix(320))
             updated.wordCount = result.wordCount
+            updated.statedMinutes = result.minutes.flatMap { $0 > 0 ? $0 : nil }
             updated.publishedAt = PublishedDate.parse(result.published)
             // Saved as a bare address, it is named after one. Now it has a title, its
             // note and folder take that name before anything more is written into them.

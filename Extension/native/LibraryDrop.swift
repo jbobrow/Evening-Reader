@@ -36,6 +36,7 @@ enum LibraryDrop {
         var published: String
         var excerpt: String
         var wordCount: Int
+        var minutes: Int?
         var html: String
         var markdown: String
 
@@ -49,6 +50,7 @@ enum LibraryDrop {
             published = text("published")
             excerpt = text("excerpt")
             wordCount = (fields["wordCount"] as? NSNumber)?.intValue ?? 0
+            minutes = (fields["minutes"] as? NSNumber)?.intValue
             self.html = html
             markdown = text("markdown")
         }
@@ -228,6 +230,7 @@ enum LibraryDrop {
         updated.siteName = capture.site.isEmpty ? nil : capture.site
         updated.excerpt = capture.excerpt.isEmpty ? nil : String(capture.excerpt.prefix(320))
         updated.wordCount = capture.wordCount
+        updated.statedMinutes = capture.minutes.flatMap { $0 > 0 ? $0 : nil }
         updated.publishedAt = PublishedDate.parse(capture.published)
         // Queued as a bare address, it is named after one. Now it has a title, its note
         // and folder take that name before anything more is written into them.
