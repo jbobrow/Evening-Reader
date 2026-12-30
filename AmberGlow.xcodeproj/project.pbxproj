@@ -65,6 +65,17 @@
 		AA00000000000000000000D6 /* Assets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Assets.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		AA00000000000000000000F1 /* Exceptions for "AmberGlowShare" folder in "AmberGlowShare" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Capture/build.sh,
+				Capture/capture.js,
+			);
+			target = AA00000000000000000000A2 /* AmberGlowShare */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		AA00000000000000000000C1 /* AmberGlow */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
@@ -78,6 +89,9 @@
 		};
 		AA00000000000000000000C3 /* AmberGlowShare */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				AA00000000000000000000F1 /* Exceptions for "AmberGlowShare" folder in "AmberGlowShare" target */,
+			);
 			path = AmberGlowShare;
 			sourceTree = "<group>";
 		};
@@ -183,6 +197,7 @@
 				AA0000000000000000000111 /* Sources */,
 				AA0000000000000000000112 /* Frameworks */,
 				AA0000000000000000000113 /* Resources */,
+				AA0000000000000000000114 /* Build the page-capture script */,
 			);
 			buildRules = (
 			);
@@ -283,6 +298,33 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		AA0000000000000000000114 /* Build the page-capture script */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/AmberGlowShare/Capture/build.sh",
+				"$(SRCROOT)/AmberGlowShare/Capture/capture.js",
+				"$(SRCROOT)/AmberGlow/Reader/Resources/extract.js",
+				"$(SRCROOT)/AmberGlow/Reader/Resources/defuddle.js",
+				"$(SRCROOT)/AmberGlow/Reader/Resources/defuddle-run.js",
+			);
+			name = "Build the page-capture script";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Capture.js",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "exec /bin/sh \"$SRCROOT/AmberGlowShare/Capture/build.sh\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		AA0000000000000000000101 /* Sources */ = {

@@ -24,6 +24,12 @@
 	<dict>
 		<key>NSExtensionAttributes</key>
 		<dict>
+			<!-- Run by Safari in the page being shared, before the extension sees it:
+			     Capture.js, made at build time from AmberGlowShare/Capture and the app's
+			     own extraction scripts. It reads the article out of the page as the
+			     reader has it open. -->
+			<key>NSExtensionJavaScriptPreprocessingFile</key>
+			<string>Capture</string>
 			<!-- A predicate rather than the simpler dictionary form, so an EPUB file can
 			     be added to what activates this extension without also accepting every
 			     other kind of file. The web-page and plain-text branches are exactly what

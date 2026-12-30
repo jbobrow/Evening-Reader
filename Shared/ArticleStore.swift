@@ -274,6 +274,13 @@ final class ArticleStore {
     /// of the archive — not a second copy of it. The extension can only see what is in the
     /// app group, so the check it makes on its own side misses everything already
     /// carried over; it is made again here, against the library.
+    ///
+    /// Shared again from Safari, it comes with the page as the reader had it open
+    /// (`CapturedPage`). When the article in the library never got its text — the app,
+    /// signed in to nothing, could not fetch it — or got less of it than the page has,
+    /// which is what a paywall leaves, the page is put beside that article and the
+    /// article set waiting again: the app stores it from the page, in place, keeping
+    /// its highlights and its note.
     private func takeAlreadySaved(from inbox: URL) {
         let fm = FileManager.default
         let entries = ((try? fm.contentsOfDirectory(at: inbox, includingPropertiesForKeys: nil,
@@ -288,14 +295,36 @@ final class ArticleStore {
             guard let id = Self.noteID(at: note),
                   let folder = Self.attachmentsFolder(for: id, named: note.deletingPathExtension().lastPathComponent,
                                                       in: inbox),
-                  let incoming = Self.record(in: folder),
-                  var existing = known[incoming.url], existing.id != incoming.id else { continue }
+                  let incoming = Self.record(in: folder) else { continue }
+            let page = folder.appendingPathComponent(Self.captureName)
+            guard var existing = known[incoming.url], existing.id != incoming.id else {
+                // New to the library, and stored from its page already: the page was
+                // only kept for the case below.
+                if incoming.state == .ready { try? fm.removeItem(at: page) }
+                continue
+            }
+            if fm.fileExists(atPath: page.path), !existing.isPDF, !existing.isBook,
+               existing.state != .ready || Self.says(incoming, moreThan: existing) {
+                let place = self.place(for: existing)
+                let kept = place.folder.appendingPathComponent(Self.captureName)
+                try? fm.createDirectory(at: place.folder, withIntermediateDirectories: true)
+                try? fm.removeItem(at: kept)
+                if (try? fm.moveItem(at: page, to: kept)) != nil { existing.state = .pending }
+            }
             existing.addedAt = incoming.addedAt
             existing.isArchived = false
             write(existing)
             try? fm.removeItem(at: note)
             try? fm.removeItem(at: folder)
         }
+    }
+
+    /// Whether a page shared again has notably more to it than the article saved from
+    /// the same address: a fifth as much again, and fifty words at least. A page read
+    /// twice comes out a few words different each time; a page read once from outside a
+    /// paywall and once from inside it does not come out close.
+    private static func says(_ incoming: SavedArticle, moreThan existing: SavedArticle) -> Bool {
+        incoming.wordCount > existing.wordCount + max(50, existing.wordCount / 5)
     }
 
     /// Moves the library in `source` into `destination` — into iCloud when `ubiquitous`,
@@ -493,6 +522,9 @@ final class ArticleStore {
     /// top of the library. Read only to turn such a folder into a note; see `convert`.
     private static let metadataName = "article.json"
     private static let markdownName = "body.md"
+    /// A page the share extension read in Safari, beside an article still waiting to be
+    /// stored from it. See `CapturedPage`.
+    static let captureName = "capture.json"
     /// Everything an article has besides its note: one folder per article.
     static let attachmentsName = "Attachments"
     /// The sites, beside the articles rather than among them: one folder of folders,

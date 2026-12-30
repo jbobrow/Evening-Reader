@@ -4,6 +4,16 @@ import UniformTypeIdentifiers
 
 /// "Save to Evening Reader" in the share sheet — the supported way to get a page out of
 /// Safari (including one opened from the Reading List) and into the library.
+///
+/// From Safari the page is saved as the reader has it open. Safari runs the extension's
+/// script in the page first (`Capture/capture.js`), which reads the article out of it
+/// with the app's own extraction scripts — so a page behind a sign-in is saved with
+/// what the reader could see, where the app, fetching the address later and signed in
+/// to nothing, would be given the wall. The article is stored here and now, pictures
+/// and all, and the app only has to carry it into the library.
+///
+/// From anywhere else there is only an address, and it is queued for the app to fetch
+/// when it next opens, as it always has been.
 final class ShareViewController: UIViewController {
 
     private var phase: SavePhase = .working {
@@ -52,7 +62,9 @@ final class ShareViewController: UIViewController {
     /// What was actually handed over: a web page (the extension's original and still
     /// primary job), or a book or PDF file, now that the activation rule accepts them.
     private enum Shared {
-        case link(URL, title: String?)
+        /// With the article read out of it, when it came from Safari and there was one
+        /// to read.
+        case link(URL, title: String?, page: CapturedPage?)
         case book(URL)   // a temporary file URL; read before this run ends
         /// A PDF as a file: the same kind of temporary URL, what the file was called,
         /// and the address it came from when the app sharing it gave that too.
@@ -67,8 +79,8 @@ final class ShareViewController: UIViewController {
         }
 
         switch shared {
-        case .link(let url, let title):
-            saveLink(url, title: title)
+        case .link(let url, let title, let page):
+            await saveLink(url, title: title, page: page)
         case .book(let fileURL):
             await saveBook(fileURL)
         case .pdf(let fileURL, let name, let source):
@@ -98,16 +110,52 @@ final class ShareViewController: UIViewController {
         }
     }
 
-    private func saveLink(_ url: URL, title: String?) {
+    /// How long the card waits on an article's pictures before leaving the rest of the
+    /// save to the app. The text is safe before the first of them is asked for.
+    private static let patience: UInt64 = 10_000_000_000
+
+    private func saveLink(_ url: URL, title: String?, page: CapturedPage?) async {
         var article = SavedArticle(url: url, title: title ?? "")
         if article.title.isEmpty {
             article.title = url.host?.replacingOccurrences(of: "www.", with: "") ?? url.absoluteString
         }
         article.siteName = url.host?.replacingOccurrences(of: "www.", with: "")
         article.state = .pending
-        ArticleStore.shared.append(article)
+        page?.describe(&article)
 
-        phase = .saved(article.title)
+        let store = ArticleStore.shared
+        // Shared before and still waiting in the app group: `append` keeps that one.
+        let kept = store.append(article).first { $0.url == url } ?? article
+
+        // Only an address, or an article already stored: queued, or brought back to the
+        // top, and the app does the rest.
+        guard let page, kept.state != .ready else {
+            phase = .saved(article.title)
+            finish(after: 1.1)
+            return
+        }
+
+        // The page first, beside the article, where it survives this extension being
+        // stopped: whatever happens after this line, the article is stored from what
+        // the reader saw, here or by the app.
+        var waiting = kept
+        page.describe(&waiting)
+        store.save(waiting)
+        store.writeCapture(page, for: waiting)
+        await store.flush()
+
+        // Then the article itself, as the app would store it. The pictures are the slow
+        // part, on a slow connection; past a point the card stops waiting for them, and
+        // the app finishes from the page kept above.
+        let storing = Task { await page.fill(waiting, in: store) }
+        let limit = Task {
+            try? await Task.sleep(nanoseconds: Self.patience)
+            storing.cancel()
+        }
+        let stored = await storing.value
+        limit.cancel()
+
+        phase = .saved(stored?.title ?? article.title)
         finish(after: 1.1)
     }
 
@@ -169,11 +217,31 @@ final class ShareViewController: UIViewController {
                                 source: await Self.webAddress(in: item))
                 }
             }
+            // Safari's answer from the script it ran in the page: the article, read
+            // while the reader has it open. The address is Safari's own when it gives
+            // one, as it always has been, so the same page is the same article however
+            // it was saved.
+            for provider in item.attachments ?? [] {
+                if provider.hasItemConformingToTypeIdentifier(UTType.propertyList.identifier),
+                   let answer = await Self.scriptAnswer(provider) {
+                    // A PDF open in Safari: the file, fetched by the script where the
+                    // reader's sign-in applies, and saved the way Safari's own copy of
+                    // it was before there was a script.
+                    if let fileURL = Self.pdfFile(answer) {
+                        return .pdf(fileURL, name: fileURL.lastPathComponent, source: nil)
+                    }
+                    let page = CapturedPage(scriptAnswer: answer["capture"])
+                    let named = (answer["title"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+                    if let url = await Self.webAddress(in: item) ?? Self.webAddress(answer["url"]) {
+                        return .link(url, title: sharedTitle ?? named, page: page)
+                    }
+                }
+            }
             for provider in item.attachments ?? [] {
                 if provider.hasItemConformingToTypeIdentifier(UTType.url.identifier),
                    let url = try? await provider.loadItem(forTypeIdentifier: UTType.url.identifier) as? URL,
                    url.scheme?.hasPrefix("http") == true {
-                    return .link(url, title: sharedTitle)
+                    return .link(url, title: sharedTitle, page: nil)
                 }
             }
             // Safari sometimes hands over the page as text; find a link inside it.
@@ -181,11 +249,45 @@ final class ShareViewController: UIViewController {
                 if provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier),
                    let text = try? await provider.loadItem(forTypeIdentifier: UTType.plainText.identifier) as? String,
                    let url = Self.firstLink(in: text) {
-                    return .link(url, title: sharedTitle)
+                    return .link(url, title: sharedTitle, page: nil)
                 }
             }
         }
         return nil
+    }
+
+    /// What `Capture.js` answered with, out of the property list Safari wraps it in.
+    private static func scriptAnswer(_ provider: NSItemProvider) async -> [String: Any]? {
+        let item = try? await provider.loadItem(forTypeIdentifier: UTType.propertyList.identifier)
+        return (item as? [String: Any])?[NSExtensionJavaScriptPreprocessingResultsKey] as? [String: Any]
+    }
+
+    /// The PDF the script fetched, written out as a file under the name its address
+    /// gives it. Nil when the script answered with no PDF, or with something that is
+    /// not one — a sign-in page served in a PDF's place.
+    private static func pdfFile(_ answer: [String: Any]) -> URL? {
+        guard let text = answer["pdf"] as? String,
+              let data = Data(base64Encoded: text, options: .ignoreUnknownCharacters),
+              data.prefix(1024).range(of: Data("%PDF-".utf8)) != nil else { return nil }
+        var name = webAddress(answer["url"])?.lastPathComponent ?? ""
+        if name.isEmpty || name == "/" { name = "PDF" }
+        if !name.lowercased().hasSuffix(".pdf") { name += ".pdf" }
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let destination = folder.appendingPathComponent(name)
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try data.write(to: destination)
+            return destination
+        } catch {
+            return nil
+        }
+    }
+
+    private static func webAddress(_ text: Any?) -> URL? {
+        guard let text = text as? String, let url = URL(string: text),
+              url.scheme?.hasPrefix("http") == true else { return nil }
+        return url
     }
 
     /// `loadFileRepresentation` hands over a URL to a file that is deleted the moment the

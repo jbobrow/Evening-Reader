@@ -188,6 +188,11 @@ final class Library {
         merged.removeAll { removed[$0.id] != nil }
         for local in articles {
             if let i = merged.firstIndex(where: { $0.id == local.id }) {
+                // Shared again from Safari, and set waiting with the page beside it
+                // (`ArticleStore.drainInbox`): the disk is right, and it is stored again
+                // from the page below.
+                if merged[i].state == .pending, local.state != .pending,
+                   store.hasCapture(for: merged[i]) { continue }
                 // Just changed here. A scan that began before the change was written
                 // reports the state before it; the write is queued behind that scan and
                 // the next one will agree with what is held.
@@ -282,15 +287,26 @@ final class Library {
             return
         }
 
+        // Shared from Safari, and read there while the reader had the page open: the
+        // share extension keeps that reading beside the article when it could not finish
+        // storing it itself. It is what gets stored — the page as the reader saw it,
+        // signed in — and nothing is fetched for it but its pictures.
+        let captured = store.capture(for: article)
+
         // A PDF has no reader text to pull out of it — it is already the document. Save
         // the file itself and let the reader render it.
-        if await Self.isPDF(article.url) {
+        if captured == nil, await Self.isPDF(article.url) {
             await savePDF(article)
             return
         }
 
         do {
-            let result = try await ArticleExtractor.shared.extract(url: article.url)
+            let result: ExtractionResult
+            if let captured {
+                result = ExtractionResult(captured, url: article.url)
+            } else {
+                result = try await ArticleExtractor.shared.extract(url: article.url)
+            }
             guard var updated = articles.first(where: { $0.id == article.id }) else { return }
             updated.title = result.title.isEmpty ? updated.title : result.title
             updated.byline = result.byline.isEmpty ? nil : result.byline
@@ -311,12 +327,24 @@ final class Library {
                                             assets: offline.assets,
                                             assetsPath: store.assetsLinkPath(for: updated))
             await store.writeNote(updated, body: body)
+            if captured != nil, updated.state == .ready { store.removeCapture(for: updated) }
             replace(updated)
+            // Shared from Safari while it was being fetched: what was fetched is what
+            // the app could get, signed out, and the page is what the reader saw.
+            if captured == nil, store.hasCapture(for: updated) {
+                Task { await extract(updated) }
+            }
         } catch {
             guard var updated = articles.first(where: { $0.id == article.id }) else { return }
             updated.state = .failed
             replace(updated)
-            lastError = error.localizedDescription
+            // Only the fetch throws. If the page arrived from Safari while it was being
+            // tried, the page is what gets stored, and there is nothing to report.
+            if store.hasCapture(for: updated) {
+                Task { await extract(updated) }
+            } else {
+                lastError = error.localizedDescription
+            }
         }
     }
 

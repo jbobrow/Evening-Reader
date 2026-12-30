@@ -22,6 +22,19 @@ struct ExtractionResult: Codable {
     var source: String
 }
 
+extension ExtractionResult {
+    /// A page the share extension read in Safari while the reader had it open, as though
+    /// the app had fetched and read it itself — which, signed in to nothing, it may not
+    /// have been able to.
+    init(_ page: CapturedPage, url: URL) {
+        self.init(ok: true, reason: "", url: url.absoluteString, title: page.title,
+                  byline: page.byline, site: page.site, published: page.published,
+                  excerpt: page.excerpt, leadImage: "", wordCount: page.wordCount,
+                  length: page.html.count, html: page.html, markdown: page.markdown,
+                  source: "share")
+    }
+}
+
 enum ExtractionError: LocalizedError {
     case badURL
     case timedOut
